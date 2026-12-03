@@ -98,3 +98,26 @@ fn number_fields_keep_to_their_row_whatever_the_button_padding() {
     });
     output.textures_delta.clear();
 }
+
+/// Picking another option must not move or resize anything: the group is as big whatever is
+/// selected, and each label fits its segment.
+#[test]
+fn segmented_keeps_its_size_whichever_option_is_picked() {
+    let options = [(0, "Claude"), (1, "Codex"), (2, "Antigravity"), (3, "Custom")];
+    let ctx = Context::default();
+    let mut sizes = Vec::new();
+    for picked in 0..options.len() {
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            ui.set_width(600.0);
+            let mut value = picked;
+            let group = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.scope(|ui| segmented(ui, &mut value, &options)).response.rect
+            });
+            sizes.push(group.inner);
+        });
+        output.textures_delta.clear();
+    }
+    assert!(sizes.windows(2).all(|w| w[0] == w[1]), "group moved or resized: {sizes:?}");
+    // "Antigravity" is wider than the minimum segment; the group grew to fit it.
+    assert!(sizes[0].width() > 4.0 * 64.0 + 6.0 + 6.0, "labels don't fit: {:?}", sizes[0]);
+}

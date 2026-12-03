@@ -19,7 +19,7 @@ const HOOKED_EVENTS: &[&str] = &["SessionStart", "PreInvocation", "Stop"];
 /// Writes (or refreshes) the plugin, when Antigravity is set up on this machine.
 pub fn install() {
     if let Some(home) = std::env::var_os("HOME") {
-        install_under(&PathBuf::from(home).join(".gemini").join("config"));
+        install_under(&PathBuf::from(home).join(".gemini"));
     }
 }
 
@@ -50,8 +50,10 @@ fn footer(status: &Value) -> String {
     parts.iter().filter_map(|part| part.as_str()).collect::<Vec<_>>().join(" · ")
 }
 
-fn install_under(config: &Path) -> Option<()> {
-    if !config.is_dir() {
+/// `gemini` is `~/.gemini`: plugins live in its `config`, the CLI's own data in `antigravity-cli`.
+fn install_under(gemini: &Path) -> Option<()> {
+    let config = gemini.join("config");
+    if !config.is_dir() && !gemini.join("antigravity-cli").is_dir() {
         return None;
     }
     let dir = config.join("plugins").join(PLUGIN);
@@ -94,9 +96,24 @@ pub fn as_claude_event(event: &Value) -> Option<Value> {
     match name {
         "UserPromptSubmit" => out["prompt"] = event["lastUserInput"].clone(),
         "StopFailure" => out["error"] = event["error"].clone(),
+        // Antigravity doesn't say what it answered; its transcript does.
+        "Stop" => {
+            let reply = event["transcriptPath"].as_str().and_then(|path| last_reply(Path::new(path)));
+            out["last_assistant_message"] = reply.into();
+        }
         _ => {}
     }
     Some(out)
+}
+
+/// The model's latest reply in a transcript.
+fn last_reply(transcript: &Path) -> Option<String> {
+    crate::agent_usage::tail(transcript)?
+        .lines()
+        .rev()
+        .filter(|line| line.contains("PLANNER_RESPONSE"))
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .find_map(|step| step["content"].as_str().filter(|text| !text.trim().is_empty()).map(str::to_owned))
 }
 
 #[cfg(test)]
@@ -106,11 +123,12 @@ mod tests {
     #[test]
     fn installs_only_where_antigravity_is_set_up() {
         let root = std::env::temp_dir().join(format!("repodeck-agy-{}", uuid::Uuid::new_v4()));
-        assert!(install_under(&root.join("config")).is_none());
+        assert!(install_under(&root).is_none());
         assert!(!root.exists());
 
-        fs::create_dir_all(root.join("config")).unwrap();
-        install_under(&root.join("config")).unwrap();
+        // A fresh install has only the CLI's own folder.
+        fs::create_dir_all(root.join("antigravity-cli")).unwrap();
+        install_under(&root).unwrap();
         let plugin = root.join("config/plugins/repodeck");
         let hooks: Value =
             serde_json::from_str(&fs::read_to_string(plugin.join("hooks.json")).unwrap()).unwrap();

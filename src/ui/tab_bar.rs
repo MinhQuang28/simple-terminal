@@ -13,6 +13,7 @@ use super::new_tab_menu;
 use super::program_icon;
 use super::sidebar::{tab_busy, tab_menu, tab_program, tab_status, tab_title};
 use super::spinner::spinner_at;
+use super::tab_chip::{self, Chip};
 use super::widgets::{accent, muted, right_aligned};
 use crate::agent_events::AgentStatus;
 use crate::claude_history::ClaudeHistory;
@@ -29,13 +30,13 @@ const CLOSE_REACH: f32 = 4.0;
 const MAX_TITLE_CHARS: usize = 28;
 
 /// Per-tab state that changes how a tab is drawn.
-#[derive(Clone, Copy)]
 struct TabState {
     active: bool,
     dirty: bool,
     busy: bool,
     attention: Option<AgentStatus>,
     program: &'static Program,
+    chips: Vec<Chip>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -79,8 +80,10 @@ pub fn show(
                         busy: tab_busy(tab, pool),
                         attention: tab_status(tab, pool).filter(|s| s.needs_attention()),
                         program: tab_program(tab, pool),
+                        chips: tab_chip::for_tab(ui, tab, pool),
                     };
-                    let (response, close) = tab_item(ui, index + 1, tab, &title, &tab_state);
+                    let (response, close, chip) = tab_item(ui, index + 1, tab, &title, &tab_state);
+                    let url = chip.and_then(|i| tab_state.chips.get(i)).and_then(|c| c.url.clone());
                     if reveal && tab_state.active {
                         response.scroll_to_me(None);
                     }
@@ -92,6 +95,8 @@ pub fn show(
                     }
                     if close || response.middle_clicked() {
                         actions.push(Action::CloseTab { repo: repo.id, tab: tab.id });
+                    } else if let Some(url) = url.filter(|_| response.clicked()) {
+                        actions.push(Action::OpenUrl(url));
                     } else if response.clicked() {
                         actions.push(Action::SelectTab { repo: repo.id, tab: tab.id });
                     }
@@ -115,9 +120,16 @@ pub fn show(
     });
 }
 
-/// A numbered tab with an accent underline when active; returns (response, close clicked).
-fn tab_item(ui: &mut Ui, number: usize, tab: &Tab, title: &str, state: &TabState) -> (Response, bool) {
-    let TabState { active, dirty, busy, attention, program } = *state;
+/// A numbered tab with an accent underline when active; returns its response, whether × was
+/// clicked, and the chip under the pointer.
+fn tab_item(
+    ui: &mut Ui,
+    number: usize,
+    tab: &Tab,
+    title: &str,
+    state: &TabState,
+) -> (Response, bool, Option<usize>) {
+    let TabState { active, dirty, busy, attention, program, ref chips } = *state;
     let attention_color = attention.map(|s| agent_status::color(ui, s));
     let text_color = if active { ui.visuals().text_color() } else { muted(ui) };
     // Files and diffs show only their name; terminals what runs in them.
@@ -135,6 +147,7 @@ fn tab_item(ui: &mut Ui, number: usize, tab: &Tab, title: &str, state: &TabState
         + icon_width
         + icon_gap
         + title_galley.size().x
+        + if chips.is_empty() { 0.0 } else { tab_chip::GAP + tab_chip::width(ui, chips) - tab_chip::GAP }
         + 8.0
         + close_size
         + 8.0;
@@ -155,7 +168,10 @@ fn tab_item(ui: &mut Ui, number: usize, tab: &Tab, title: &str, state: &TabState
         program_icon::paint(painter, icon, program);
         x += icon_width + icon_gap;
     }
+    let title_width = title_galley.size().x;
     painter.galley(pos2(x, y - title_galley.size().y / 2.0), title_galley, text_color);
+    let chip_rects = tab_chip::paint(ui, x + title_width + tab_chip::GAP, y, chips);
+    let painter = ui.painter();
 
     let close_rect =
         Rect::from_center_size(pos2(rect.right() - 8.0 - close_size / 2.0, y), vec2(close_size, close_size));
@@ -188,12 +204,22 @@ fn tab_item(ui: &mut Ui, number: usize, tab: &Tab, title: &str, state: &TabState
         painter.rect_filled(underline, 1.0, accent(ui));
     }
     let close = response.clicked() && over_close;
+    let over_chip = chip_rects.iter().position(|r| pointer.is_some_and(|p| r.contains(p)));
+    if let Some(chip) = over_chip.and_then(|i| chips.get(i)) {
+        let response = response.on_hover_text(&chip.tip);
+        let response = if chip.url.is_some() {
+            response.on_hover_cursor(eframe::egui::CursorIcon::PointingHand)
+        } else {
+            response
+        };
+        return (response, close, over_chip);
+    }
     let response = match (tab.file.as_ref().or(tab.diff.as_ref()), attention) {
         (Some(path), _) => response.on_hover_text(path.display().to_string()),
         (None, Some(status)) => response.on_hover_text(status.label()),
         (None, None) => response,
     };
-    (response, close)
+    (response, close, None)
 }
 
 fn truncate(text: &str, max: usize) -> String {

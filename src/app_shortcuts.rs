@@ -1,13 +1,14 @@
-use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
+use eframe::egui;
 
 use crate::app::RepodeckApp;
 use crate::editor::EditorCommand;
 use crate::ui::Action;
 use crate::ui::palette::Palette;
 
-/// Global commands whose keys the Code view uses for its editor (⌘D, ⌘⌥↑, ⌘⇧P…); ⌘W and the
-/// rest still work there.
-pub(crate) const CODE_TAKES: &[&str] = &["pane.split_", "pane.focus_", "pane.swap_", "palette.prompts"];
+/// Global commands whose keys the Code view uses for its editor (⌘D, ⌘⌥↑, ⌘⇧P, ⌘↑…); ⌘W and
+/// the rest still work there.
+pub(crate) const CODE_TAKES: &[&str] =
+    &["pane.split_", "pane.focus_", "pane.swap_", "palette.prompts", "terminal."];
 
 impl RepodeckApp {
     pub(crate) fn handle_shortcuts(&mut self, ctx: &egui::Context, actions: &mut Vec<Action>) {
@@ -15,11 +16,14 @@ impl RepodeckApp {
         if self.dialog.is_some() || self.peek.is_some() {
             return;
         }
-        let repo = self.state.selected_repo;
+        if self.settings_open && crate::ui::settings::recording_key(ctx) {
+            return;
+        }
 
         // ⌘K without Shift clears the focused terminal (handled by the pane).
         let keys = crate::keymap_hint::active();
-        let code = self.code_view();
+        // The Code view's terminal panel takes the terminals' keys while one of its panes has focus.
+        let code = self.code_view() && self.dock_focus(ctx).is_none();
         // The Code view's editor keys go first, so ⌘⇧K deletes a line and ⌘D selects the next match
         // there instead of opening the palette or splitting a pane.
         if code {
@@ -44,27 +48,6 @@ impl RepodeckApp {
         let fired = keys.fired(ctx, &skip);
         for command in fired {
             actions.extend(self.command_actions(command).unwrap_or_default());
-        }
-        // ⌘1 and ⌘2 pick the view, so the tabs take Control.
-        let ctrl = Modifiers::CTRL;
-        let digits = [
-            Key::Num1,
-            Key::Num2,
-            Key::Num3,
-            Key::Num4,
-            Key::Num5,
-            Key::Num6,
-            Key::Num7,
-            Key::Num8,
-            Key::Num9,
-        ];
-        for (i, key) in digits.into_iter().enumerate() {
-            if ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(ctrl, key)))
-                && let Some(repo) = repo.and_then(|id| self.state.repo(id))
-                && let Some(tab) = repo.view_tabs().nth(i)
-            {
-                actions.push(Action::SelectTab { repo: repo.id, tab: tab.id });
-            }
         }
     }
 

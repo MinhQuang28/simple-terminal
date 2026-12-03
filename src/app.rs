@@ -83,6 +83,7 @@ pub struct RepodeckApp {
     pub(crate) drag: FileDrag,
     pub(crate) ctx: egui::Context,
     pub(crate) inbox: Inbox,
+    pub(crate) turns: crate::app_turns::TurnTracker,
     /// Set while an action confirmed through a dialog is applied, so it skips its own check.
     pub(crate) confirmed: bool,
     quit_confirmed: bool,
@@ -124,6 +125,7 @@ impl RepodeckApp {
         let (job_tx, jobs) = mpsc::channel();
         socket_api::listen(job_tx.clone(), ctx.clone());
         crate::bench::start();
+        crate::port_probe::start(ctx.clone());
         crate::editor::warm_up(&ctx);
         #[cfg(target_os = "macos")]
         crate::app_menu::install("Repodeck", job_tx.clone(), ctx.clone());
@@ -160,6 +162,7 @@ impl RepodeckApp {
             drag: FileDrag::default(),
             ctx: app_ctx,
             inbox: Inbox::default(),
+            turns: Default::default(),
             confirmed: false,
             quit_confirmed: false,
             settings_page: Page::default(),
@@ -203,6 +206,9 @@ impl RepodeckApp {
     }
 
     fn show_dialog(&mut self, ctx: &egui::Context) {
+        if self.show_prompt_dialog(ctx) {
+            return;
+        }
         let Some(dialog) = self.dialog.as_mut() else { return };
         let (close, result) = dialogs::show(ctx, dialog);
         if close {
@@ -241,7 +247,7 @@ impl RepodeckApp {
                 }
             }
             Some(DialogResult::CreateWorktree { repo, branch }) => {
-                self.create_worktree(repo, Some(&branch), None, None, PaneKind::Agent)
+                self.create_worktree(repo, Some(&branch), None, None, Some(PaneKind::Agent))
             }
             Some(DialogResult::RemoveWorktree { repo, delete_branch, force }) => {
                 let fate = if delete_branch { BranchFate::DeleteIfMerged } else { BranchFate::Keep };
@@ -271,6 +277,7 @@ impl RepodeckApp {
                     None => prompts.push(Prompt { name, text }),
                 }
             }
+            Some(DialogResult::SaveLayout { repo, tab, name }) => self.save_layout(repo, tab, name),
             Some(DialogResult::SetRepoSetup { repo, command }) => {
                 if let Some(r) = self.state.repo_mut(repo) {
                     r.setup_command = command;
@@ -337,6 +344,7 @@ impl RepodeckApp {
         let now = now_secs();
         let mut reports = Vec::new();
         let mut to_name = Vec::new();
+        let mut turns = Vec::new();
         for repo in self.state.projects.iter_mut().flat_map(|p| &mut p.repos) {
             for tab in &mut repo.tabs {
                 for pane in &mut tab.panes {
@@ -378,12 +386,26 @@ impl RepodeckApp {
                         let (repo_name, tab_title) = (repo.name.clone(), tab.title.clone());
                         reports.push(PaneReport { source, repo_name, tab_title, report });
                     };
+                    session.scan_dev_urls();
+                    if let Some(status) = session.agent_status() {
+                        let cwd = session.cwd().or(pane.cwd.as_deref()).unwrap_or(&repo.path).to_path_buf();
+                        let prompt = session.agent_prompt().map(str::to_string);
+                        turns.push(crate::app_turns::Seen { pane: pane.id, status, cwd, prompt });
+                    }
                     if let Some(finished) = session.take_long_finished() {
                         report(Report::Command(finished));
                     }
                     let change = session.take_status_change().filter(|(status, _)| status.needs_attention());
                     if let Some((status, message)) = change {
-                        report(Report::Status { status, message });
+                        // A finished agent with prompts queued takes the next one instead of
+                        // calling the user over.
+                        match crate::prompt_queue::on_status(&mut pane.queue, status) {
+                            Some(next) => {
+                                crate::prompt_queue::send(session, &next);
+                                self.dirty = true;
+                            }
+                            None => report(Report::Status { status, message }),
+                        }
                     }
                     for text in session.take_notifications() {
                         report(Report::Message(text));
@@ -407,6 +429,7 @@ impl RepodeckApp {
                 }
             }
         }
+        self.observe_turns(turns);
         for (repo, temp, prompt) in to_name {
             self.name_worktree_branch(repo, temp, prompt);
         }
@@ -440,8 +463,10 @@ impl RepodeckApp {
                 None => t.panes.iter().map(|p| p.id).collect(),
             })
             .unwrap_or_default();
-        // The peek overlay draws its pane, so the overlay's view drains it as a pane's view does.
+        // The peek overlay draws its pane, so the overlay's view drains it as a pane's view does;
+        // the Code view's terminal panel draws its tab's.
         visible.extend(self.peek);
+        visible.extend(self.dock_panes());
         visible
     }
 }
@@ -477,6 +502,7 @@ impl eframe::App for RepodeckApp {
     /// agents and commands finishing in the meantime still notify right away. All per-pane
     /// bookkeeping lives here so it runs exactly once per frame.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let started = Instant::now();
         while let Ok(job) = self.jobs.try_recv() {
             job(self);
         }
@@ -495,6 +521,7 @@ impl eframe::App for RepodeckApp {
         self.pool.pump_background(&visible, window_shown, ctx);
         self.track_activity(&visible, window_focused, ctx);
         self.save_when_due(ctx);
+        crate::bench::logic(started);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -550,6 +577,6 @@ impl eframe::App for RepodeckApp {
         self.save_when_due(&ctx);
         // Keep relative timestamps fresh without busy-looping; they only show whole minutes.
         ctx.request_repaint_after(Duration::from_secs(60));
-        crate::bench::frame(started);
+        crate::bench::frame(started, &ctx);
     }
 }

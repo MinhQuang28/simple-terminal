@@ -1,27 +1,40 @@
-//! The keymap in effect, read once at startup, and its keys written the macOS way ("⇧⌘W") for
-//! menus, tooltips and the command palette, so they show what the user bound in `keys.json`.
+//! The keymap in effect, read at startup and replaced when Settings → Keyboard changes it, and
+//! its keys written the macOS way ("⇧⌘W") for menus, tooltips and the command palette, so they
+//! show what the user bound.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, PoisonError, RwLock};
 
 use eframe::egui::{Key, KeyboardShortcut};
 
 use crate::keymap::Keymap;
 
-static ACTIVE: OnceLock<Keymap> = OnceLock::new();
+static ACTIVE: RwLock<Option<Arc<Keymap>>> = RwLock::new(None);
 
-/// Makes `keymap` the one shortcuts and hints use; only the first call counts.
+/// Makes `keymap` the one shortcuts and hints use from now on.
 pub fn install(keymap: Keymap) {
-    let _ = ACTIVE.set(keymap);
+    *ACTIVE.write().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(keymap));
 }
 
 /// The installed keymap, or the defaults before (and in tests without) one.
-pub fn active() -> &'static Keymap {
-    ACTIVE.get_or_init(Keymap::default)
+pub fn active() -> Arc<Keymap> {
+    if let Some(keymap) = ACTIVE.read().unwrap_or_else(PoisonError::into_inner).as_ref() {
+        return keymap.clone();
+    }
+    let mut active = ACTIVE.write().unwrap_or_else(PoisonError::into_inner);
+    active.get_or_insert_with(|| Arc::new(Keymap::default())).clone()
 }
 
 /// `command`'s key, e.g. "⇧⌘W"; empty when it's unbound.
 pub fn hint(command: &str) -> String {
     active().first(command).map(format).unwrap_or_default()
+}
+
+/// The key that shows a view: `command`'s own, or the one that switches between the two views.
+pub fn view_hint(command: &str) -> String {
+    match hint(command) {
+        keys if keys.is_empty() => hint("view.toggle"),
+        keys => keys,
+    }
 }
 
 /// "Close pane (⌘W)", or just the label when the command is unbound.
@@ -74,6 +87,7 @@ mod tests {
         assert_eq!(f("cmd+-"), "⌘-");
         assert_eq!(f("cmd+shift+]"), "⇧⌘]");
         assert_eq!(hint("tab.close"), "⇧⌘W");
+        assert_eq!(view_hint("view.code"), "⌃`");
         assert_eq!(with_hint("Settings", "settings.open"), "Settings (⌘,)");
         assert_eq!(with_hint("Nothing", "no.such.command"), "Nothing");
     }

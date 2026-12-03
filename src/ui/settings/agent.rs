@@ -10,7 +10,6 @@ const PROVIDERS: &[(&str, &str, &str)] = &[
     ("claude", "claude", "claude --continue || claude"),
     ("codex", "codex", "codex resume --last || codex"),
     ("agy", "agy", "agy --continue || agy"),
-    ("gemini", "gemini", "gemini"),
 ];
 const PANE_KINDS: [(PaneKind, &str); 2] = [(PaneKind::Shell, "Terminal"), (PaneKind::Agent, "Claude Code")];
 
@@ -20,18 +19,12 @@ pub fn show(ui: &mut Ui, settings: &mut Settings) {
         card.row(
             "Provider",
             "The agent a new session starts. Choosing one fills the two commands below, which stay \
-             editable. Gemini runs without status in the sidebar.",
+             editable.",
             |ui| {
                 let first = settings.agent_command.split_whitespace().next().unwrap_or_default();
                 let current = PROVIDERS.iter().position(|(name, _, _)| *name == first);
                 let mut picked = current.unwrap_or(PROVIDERS.len());
-                let options = [
-                    (0, "Claude"),
-                    (1, "Codex"),
-                    (2, "Antigravity"),
-                    (3, "Gemini"),
-                    (PROVIDERS.len(), "Custom"),
-                ];
+                let options = [(0, "Claude"), (1, "Codex"), (2, "Antigravity"), (PROVIDERS.len(), "Custom")];
                 if segmented(ui, &mut picked, &options)
                     && let Some((_, start, resume)) = PROVIDERS.get(picked)
                 {
@@ -111,4 +104,5 @@ pub fn show(ui: &mut Ui, settings: &mut Settings) {
         );
     });
     presets::show(ui, settings);
+    super::layouts::show(ui, settings);
 }

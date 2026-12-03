@@ -5,7 +5,7 @@ use alacritty_terminal::index::{Column, Direction, Line, Point, Side};
 use alacritty_terminal::selection::{Selection, SelectionType};
 use alacritty_terminal::term::Term;
 use alacritty_terminal::term::search::{Match, RegexSearch};
-use eframe::egui::{Align, Frame, Key, Layout, Margin, Modifiers, Rect, Response, Ui, pos2, vec2};
+use eframe::egui::{Align, Frame, Layout, Margin, Rect, Response, Ui, pos2, vec2};
 
 use super::render::Grid;
 use super::session::{EventProxy, TerminalSession};
@@ -13,7 +13,9 @@ use super::style::TerminalStyle;
 use crate::find_box::{self, FindOptions};
 
 const MAX_COUNTED: usize = 999;
-const BAR_WIDTH: f32 = 410.0;
+/// The find box plus the popup frame around it.
+const BAR_WIDTH: f32 = find_box::WIDTH + 2.0 * 7.0 + 2.0;
+const BAR_HEIGHT: f32 = 40.0;
 
 /// In-pane search; the current match becomes the terminal selection so ⌘C copies it.
 #[derive(Default)]
@@ -28,14 +30,19 @@ pub struct FindState {
     unsearched: bool,
     /// Matches on view, for the frame generation, scroll offset and pattern they were found with.
     visible: Option<((u64, usize, String), Vec<Match>)>,
+    /// Line the next search starts from instead of the top of the view (a match picked in the
+    /// search across panes).
+    from_line: Option<i32>,
 }
 
 impl FindState {
-    /// Opens the bar (or re-focuses it) when ⌘F is pressed with the pane focused.
-    pub fn shortcut(&mut self, ui: &Ui, pane_focused: bool) {
-        if pane_focused && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F)) {
-            self.open = true;
-        }
+    /// Opens the bar on `query` and goes to its first match from `line` on.
+    pub fn reveal(&mut self, query: &str, options: FindOptions, line: i32) {
+        self.open = true;
+        self.query = query.to_string();
+        self.options = options;
+        self.unsearched = true;
+        self.from_line = Some(line);
     }
 
     fn regex(&mut self) -> Option<Arc<Mutex<(String, RegexSearch)>>> {
@@ -59,15 +66,17 @@ pub fn overlay(
     pane: &Response,
     style: &TerminalStyle<'_>,
 ) {
-    let bar =
-        Rect::from_min_size(pos2(rect.right() - BAR_WIDTH - 10.0, rect.top() + 6.0), vec2(BAR_WIDTH, 30.0));
+    let bar = Rect::from_min_size(
+        pos2(rect.right() - BAR_WIDTH - 10.0, rect.top() + 8.0),
+        vec2(BAR_WIDTH, BAR_HEIGHT),
+    );
     let mut step = None;
     let mut changed = false;
     let mut close = false;
     ui.scope_builder(
         eframe::egui::UiBuilder::new().max_rect(bar).layout(Layout::left_to_right(Align::Center)),
         |ui| {
-            Frame::popup(ui.style()).inner_margin(Margin::symmetric(8, 4)).show(ui, |ui| {
+            Frame::popup(ui.style()).inner_margin(Margin::symmetric(7, 5)).show(ui, |ui| {
                 let status = match state.total {
                     _ if state.query.is_empty() => String::new(),
                     0 => "No results".into(),
@@ -109,6 +118,18 @@ pub fn overlay(
         state.current = None;
         state.total = count_matches(&term, &mut regex.1);
         step = Some(Direction::Right);
+        // Lines move up as output arrives, so this lands on the match or the next one after it.
+        if let Some(line) = state.from_line.take() {
+            let origin = Point::new(Line(line.max(term.topmost_line().0)), Column(0));
+            state.current = term.search_next(&mut regex.1, origin, Direction::Right, Side::Left, None);
+            step = None;
+            if let Some(m) = &state.current {
+                scroll_into_pane(&mut term, *m.start(), session.frame.band_rows);
+                let mut selection = Selection::new(SelectionType::Simple, *m.start(), Side::Left);
+                selection.update(*m.end(), Side::Right);
+                term.selection = Some(selection);
+            }
+        }
     }
     if let Some(direction) = step.filter(|_| !state.query.is_empty()) {
         state.current = next_match(&term, &mut regex.1, state.current.as_ref(), direction);

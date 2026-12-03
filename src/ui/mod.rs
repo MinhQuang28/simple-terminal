@@ -2,7 +2,12 @@ mod activity_bar;
 pub mod add_project_dialog;
 pub mod agent_status;
 mod agents_list;
+pub mod agents_overview;
+mod agents_overview_data;
+mod agents_overview_row;
 mod branch_menu;
+pub mod brief_dialog;
+pub mod broadcast_dialog;
 mod changes_panel;
 mod chevron;
 pub mod chrome;
@@ -22,7 +27,10 @@ pub mod diff_view;
 mod file_explorer;
 mod file_icon;
 mod history_menu;
-mod inbox_panel;
+mod inbox_approvals;
+pub mod inbox_panel;
+mod inbox_rows;
+pub mod layout_thumbnail;
 mod library_panel;
 mod model_menu;
 mod new_tab_menu;
@@ -31,7 +39,9 @@ pub mod palette;
 mod palette_items;
 mod pane_chrome;
 pub mod peek;
+pub mod permissions_dialog;
 mod program_icon;
+pub mod queue_dialog;
 mod repo_drag;
 mod repo_indicators;
 mod search_panel;
@@ -42,10 +52,15 @@ mod sidebar_rows;
 mod sidebar_worktree_rows;
 pub(crate) mod spinner;
 mod tab_bar;
+mod tab_chip;
+pub mod terminal_dock;
+pub mod terminal_search_panel;
 pub mod toast;
+pub mod turn_changes_dialog;
 mod usage_panel;
 pub(crate) mod widgets;
 pub mod workspace;
+pub mod workspace_overview;
 pub mod worktree_dialogs;
 
 use std::path::PathBuf;
@@ -198,6 +213,55 @@ pub enum Action {
     ToggleSplitEditor,
     /// Opens the find bar in the active terminal pane.
     OpenFind,
+    /// Clears the active terminal pane's screen and history (⌘K).
+    ClearTerminal,
+    /// Opens the queued prompts of this agent pane, or the active pane's.
+    OpenQueue(Option<Uuid>),
+    /// Opens the dialog that sends one prompt to several panes.
+    OpenBroadcast,
+    /// Opens the search across every terminal's output.
+    SearchTerminals,
+    /// Opens saved layout `index` as a new tab in `repo`.
+    OpenLayout {
+        repo: Uuid,
+        index: usize,
+    },
+    /// Asks for a name to save `tab`'s layout under.
+    OpenSaveLayout {
+        repo: Uuid,
+        tab: Uuid,
+    },
+    /// The saved layout `repo` starts with when shown with nothing running; `None` for Settings'.
+    SetStartupLayout {
+        repo: Uuid,
+        name: Option<String>,
+    },
+    /// Starts what a repo shown with nothing running starts: its layout or Settings' tab kind.
+    StartRepo(Uuid),
+    /// Opens the sheet of every agent with its status, task and health.
+    OpenAgentsOverview,
+    /// Shows what the last turn of the agent in this pane changed.
+    OpenTurnChanges(Uuid),
+    /// Edits the task brief of the agent in this pane.
+    OpenBrief(Uuid),
+    /// Shows the permission rules Claude Code applies in this repo.
+    OpenPermissions(Uuid),
+    /// Shows or hides the terminal panel under the Code view's editor (⌘J).
+    ToggleDock,
+    /// The panel's new height, as a share of the card.
+    ResizeDock {
+        repo: Uuid,
+        share: f32,
+    },
+    /// Shows terminal tab `tab` in `repo`'s panel.
+    DockTab {
+        repo: Uuid,
+        tab: Uuid,
+    },
+    /// Opens a terminal in `repo`'s panel without leaving the Code view.
+    DockNewTerminal(Uuid),
+    /// Scrolls the active terminal pane to the previous (`-1`) or next (`1`) prompt.
+    ScrollToPrompt(i32),
     /// Opens the palette listing the selected repo's files.
     OpenQuickOpen,
     /// Opens the go-to-line bar in the active file editor.

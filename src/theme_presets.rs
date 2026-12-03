@@ -24,6 +24,26 @@ pub fn presets() -> Vec<Theme> {
             0x1b1e25, 0xe06c75, 0x7fc98a, 0xe0b060, 0x5aa8f0, 0xb994e6, 0x5fbfc9, 0xb9bec9,
             0x5a6170, 0xee8089, 0x98d9a2, 0xf0c674, 0x7dbcf5, 0xcbaaf0, 0x7dd3dc, 0xe4e7ed,
         ]),
+        // For long hours of reading: warm grey on a warm dark background, with hues of one even,
+        // muted brightness. Text stays between readable and glaring, see the test below.
+        theme("Calm Dark", 0x252220, 0xcac5bc, 0xdeac7d, 0x3c4958, [
+            0x35322f, 0xdf8a84, 0x8fc090, 0xd7ba7d, 0x80b0de, 0xc59bce, 0x7dc2c6, 0xcac5bc,
+            0x918d86, 0xe79994, 0x9fcba0, 0xe2c791, 0x91bce7, 0xcfaad8, 0x90ced1, 0xd8d4cc,
+        ]),
+        // Three published palettes made for long reading: muted hues on a soft dark background.
+        // Sources: sainnhe/everforest (hard), sainnhe/gruvbox-material (medium), rebelot/kanagawa.nvim.
+        theme("Everforest Dark", 0x272e33, 0xd3c6aa, 0xd3c6aa, 0x464e53, [
+            0x343f44, 0xe67e80, 0xa7c080, 0xdbbc7f, 0x7fbbb3, 0xd699b6, 0x83c092, 0xd3c6aa,
+            0x868d80, 0xe67e80, 0xa7c080, 0xdbbc7f, 0x7fbbb3, 0xd699b6, 0x83c092, 0xd3c6aa,
+        ]),
+        theme("Gruvbox Material", 0x282828, 0xd4be98, 0xa89984, 0x504945, [
+            0x665c54, 0xea6962, 0xa9b665, 0xd8a657, 0x7daea3, 0xd3869b, 0x89b482, 0xd4be98,
+            0x928374, 0xea6962, 0xa9b665, 0xd8a657, 0x7daea3, 0xd3869b, 0x89b482, 0xd4be98,
+        ]),
+        theme("Kanagawa Dragon", 0x181616, 0xc5c9c5, 0xc8c093, 0x2d4f67, [
+            0x0d0c0c, 0xc4746e, 0x8a9a7b, 0xc4b28a, 0x8ba4b0, 0xa292a3, 0x8ea4a2, 0xc8c093,
+            0xa6a69c, 0xe46876, 0x87a987, 0xe6c384, 0x7fb4ca, 0x938aa9, 0x7aa89f, 0xc5c9c5,
+        ]),
         // Warp's palette with Slate Soft's text: soft grey, and a bright white that isn't pure.
         theme("Warp Dark", 0x27282b, 0xb9bec9, 0x7c97ee, 0x3b3f4b, [
             0x27282b, 0xef6b73, 0x7fd88f, 0xedc268, 0x7c97ee, 0xc59bf2, 0x6fd1dc, 0xb9bec9,
@@ -71,4 +91,25 @@ pub fn presets() -> Vec<Theme> {
             0x57606a, 0xa40e26, 0x1a7f37, 0x633c01, 0x218bff, 0xa475f9, 0x3192aa, 0x8c959f,
         ]),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::contrast::{TEXT_MIN, ratio};
+
+    #[test]
+    fn long_reading_themes_are_neither_faint_nor_glaring() {
+        for name in ["Calm Dark", "Everforest Dark", "Gruvbox Material", "Kanagawa Dragon"] {
+            let theme = presets().into_iter().find(|t| t.name == name).unwrap();
+            let (bg, fg) = (theme.background.color(), theme.foreground.color());
+            assert!((7.0..=11.0).contains(&ratio(fg, bg)), "{name} body text: {}", ratio(fg, bg));
+            assert!(ratio(fg, theme.selection.color()) >= TEXT_MIN, "{name} selection");
+            // Black is a background colour, and bright black is for hints; the rest is read.
+            for (i, color) in theme.ansi.iter().enumerate().skip(1) {
+                let (ratio, min) = (ratio(color.color(), bg), if i == 8 { 4.0 } else { TEXT_MIN });
+                assert!((min..=11.0).contains(&ratio), "{name} ansi {i}: {ratio}");
+            }
+        }
+    }
 }

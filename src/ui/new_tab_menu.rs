@@ -51,6 +51,14 @@ pub fn show(ui: &mut Ui, state: &AppState, repo: &Repo, actions: &mut Vec<Action
                     actions.push(Action::RunPreset { repo: repo.id, preset });
                 }
             }
+            for (index, layout) in state.settings.layouts.iter().enumerate() {
+                if index == 0 {
+                    divider(ui);
+                }
+                if layout_row(ui, layout) {
+                    actions.push(Action::OpenLayout { repo: repo.id, index });
+                }
+            }
             divider(ui);
             if row(ui, programs::shell(), "Terminal", keys(PaneKind::Shell, "")) {
                 actions.push(new_tab(PaneKind::Shell));
@@ -72,6 +80,25 @@ fn row(ui: &mut Ui, program: &Program, label: &str, command: &str) -> bool {
                 ui.add(
                     Label::new(RichText::new(keys).size(TEXT_SECONDARY).color(muted(ui))).selectable(false),
                 );
+            });
+        });
+    });
+    response.clicked()
+}
+
+/// A saved layout: its shape in small, its name and how many panes it opens.
+fn layout_row(ui: &mut Ui, layout: &crate::layout_preset::LayoutPreset) -> bool {
+    let (response, ()) = row_sized(ui, false, 6.0, ROW_HEIGHT, |ui| {
+        ui.spacing_mut().item_spacing.x = 12.0;
+        super::layout_thumbnail::show(ui, &layout.root, eframe::egui::vec2(ICON_SIZE + 2.0, ICON_SIZE - 2.0));
+        ui.add(Label::new(RichText::new(&layout.name).size(TEXT)).selectable(false).truncate());
+        let panes = layout.root.panes();
+        let rest = ui.available_rect_before_wrap();
+        ui.scope_builder(UiBuilder::new().max_rect(rest), |ui| {
+            right_aligned(ui, |ui| {
+                ui.add_space(6.0);
+                let count = RichText::new(format!("{panes} panes")).size(TEXT_SECONDARY).color(muted(ui));
+                ui.add(Label::new(count).selectable(false));
             });
         });
     });

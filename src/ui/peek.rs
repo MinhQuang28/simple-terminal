@@ -9,7 +9,7 @@ use super::design;
 use super::dialog_kit::{Tone, button};
 use super::sidebar::tab_title;
 use super::widgets::muted;
-use crate::model::{AppState, Pane, Repo, Tab};
+use crate::model::{AppState, Repo, Tab};
 use crate::session_pool::SessionPool;
 use crate::terminal::{TerminalStyle, peek_view};
 
@@ -17,7 +17,7 @@ use crate::terminal::{TerminalStyle, peek_view};
 const COVER: f32 = 0.8;
 
 pub fn show(ctx: &Context, state: &AppState, pool: &mut SessionPool, pane: Uuid, actions: &mut Vec<Action>) {
-    let Some((repo, tab, pane)) = find(state, pane) else {
+    let Some((repo, tab, pane)) = state.find_pane(pane) else {
         actions.push(Action::ClosePeek);
         return;
     };
@@ -61,12 +61,4 @@ fn header(ui: &mut Ui, repo: &Repo, tab: &Tab, pool: &SessionPool, pane: Uuid, a
             });
         });
     });
-}
-
-fn find(state: &AppState, pane: Uuid) -> Option<(&Repo, &Tab, &Pane)> {
-    state
-        .projects
-        .iter()
-        .flat_map(|p| &p.repos)
-        .find_map(|r| r.tabs.iter().find_map(|t| t.panes.iter().find(|p| p.id == pane).map(|p| (r, t, p))))
 }

@@ -1,8 +1,8 @@
 use eframe::egui::{
-    Align, Color32, CornerRadius, Frame, Layout, Margin, Response, RichText, Sense, Stroke, Ui, vec2,
+    Align, Align2, Color32, CornerRadius, CursorIcon, Frame, Layout, Margin, Rect, Response, RichText, Sense,
+    Stroke, StrokeKind, TextStyle, Ui, pos2, vec2,
 };
 
-use super::fields::steady_hover;
 use crate::ui::design::{RADIUS_ROW, TEXT_BODY, TEXT_CAPTION, TEXT_SECONDARY};
 use crate::ui::widgets::muted;
 
@@ -13,6 +13,11 @@ const ROW_PADDING_Y: f32 = 14.0;
 const CONTROL_BAND: f32 = 32.0;
 const SEGMENT_WIDTH: f32 = 64.0;
 const SEGMENT_HEIGHT: f32 = 26.0;
+/// Space between a segment's label and its edges.
+const SEGMENT_PADDING_X: f32 = 12.0;
+/// Space between the group's outline and its segments.
+const SEGMENT_INSET: f32 = 3.0;
+const SEGMENT_GAP: f32 = 2.0;
 const CARD_PADDING_X: i8 = 20;
 
 /// Uppercase caption above a card, e.g. "THEME".
@@ -31,6 +36,15 @@ pub struct Card<'a> {
 impl Card<'_> {
     /// A row with a title and description on the left and `control` on the right.
     pub fn row(&mut self, title: &str, description: &str, control: impl FnOnce(&mut Ui)) {
+        self.row_with(title, description, false, control);
+    }
+
+    /// [`Card::row`] whose description is a warning, in the theme's red.
+    pub fn row_warning(&mut self, title: &str, warning: &str, control: impl FnOnce(&mut Ui)) {
+        self.row_with(title, warning, true, control);
+    }
+
+    fn row_with(&mut self, title: &str, description: &str, warning: bool, control: impl FnOnce(&mut Ui)) {
         self.separator();
         let ui = &mut *self.ui;
         ui.add_space(ROW_PADDING_Y);
@@ -47,7 +61,8 @@ impl Card<'_> {
                     },
                 );
                 if !description.is_empty() {
-                    ui.label(RichText::new(description).size(TEXT_SECONDARY).color(muted(ui)));
+                    let color = if warning { crate::ui::design::danger(ui) } else { muted(ui) };
+                    ui.label(RichText::new(description).size(TEXT_SECONDARY).color(color));
                 }
             });
             let control_width = ui.available_width();
@@ -98,45 +113,58 @@ fn border(ui: &Ui) -> Color32 {
     ui.visuals().text_color().gamma_multiply(0.12)
 }
 
-/// Joined buttons where exactly one option is selected, like "Block | Bar | Underline".
+/// Joined buttons where exactly one option is selected, like "Block | Bar | Underline". Each
+/// segment is as wide as its label needs (at least [`SEGMENT_WIDTH`]) and drawn in place, so
+/// hovering, pressing or picking one never changes the group's size or moves anything.
 pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T, &str)]) -> bool {
+    let font = TextStyle::Button.resolve(ui.style());
+    let widths: Vec<f32> = options
+        .iter()
+        .map(|(_, label)| {
+            let text = ui.painter().layout_no_wrap((*label).to_string(), font.clone(), Color32::WHITE);
+            (text.size().x + 2.0 * SEGMENT_PADDING_X).max(SEGMENT_WIDTH).ceil()
+        })
+        .collect();
+    let inner = widths.iter().sum::<f32>() + SEGMENT_GAP * options.len().saturating_sub(1) as f32;
+    let size = vec2(inner + 2.0 * SEGMENT_INSET, SEGMENT_HEIGHT + 2.0 * SEGMENT_INSET);
+    // Taken before the group is placed: unique among the groups in `ui`, and the same each frame.
+    let id = ui.next_auto_id();
+    // Bounded first: in a row's right-to-left layout a bare allocation takes the row's height.
+    let group = ui
+        .allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
+            ui.allocate_exact_size(size, Sense::hover()).0
+        })
+        .inner;
+    if !ui.is_rect_visible(group) {
+        return false;
+    }
+    let stroke = Stroke::new(1.0, border(ui));
+    ui.painter().rect_stroke(group, CornerRadius::same(RADIUS_ROW), stroke, StrokeKind::Inside);
+
     let mut changed = false;
-    Frame::new()
-        .stroke(Stroke::new(1.0, border(ui)))
-        .corner_radius(CornerRadius::same(RADIUS_ROW))
-        .inner_margin(Margin::same(3))
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            steady_hover(ui);
-            // Rows lay controls out right-to-left; keep the options in reading order and stop the
-            // group from growing to the row's full size.
-            let width = options.len() as f32 * (SEGMENT_WIDTH + 2.0) - 2.0;
-            ui.allocate_ui_with_layout(
-                vec2(width, SEGMENT_HEIGHT),
-                Layout::left_to_right(Align::Center),
-                |ui| {
-                    for &(option, label) in options {
-                        let selected = *value == option;
-                        let text = if selected {
-                            RichText::new(label).color(ui.visuals().strong_text_color())
-                        } else {
-                            RichText::new(label).color(muted(ui))
-                        };
-                        let fill =
-                            if selected { ui.visuals().selection.bg_fill } else { Color32::TRANSPARENT };
-                        let button = eframe::egui::Button::new(text)
-                            .fill(fill)
-                            .stroke(Stroke::NONE)
-                            .corner_radius(CornerRadius::same(6))
-                            .min_size(vec2(SEGMENT_WIDTH, SEGMENT_HEIGHT));
-                        if ui.add(button).clicked() && !selected {
-                            *value = option;
-                            changed = true;
-                        }
-                    }
-                },
-            );
-        });
+    let mut x = group.left() + SEGMENT_INSET;
+    for (index, (&(option, label), width)) in options.iter().zip(widths).enumerate() {
+        let rect = Rect::from_min_size(pos2(x, group.top() + SEGMENT_INSET), vec2(width, SEGMENT_HEIGHT));
+        x += width + SEGMENT_GAP;
+        let response =
+            ui.interact(rect, id.with(index), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+        let selected = *value == option;
+        if response.clicked() && !selected {
+            *value = option;
+            changed = true;
+        }
+        let selected = *value == option;
+        let visuals = ui.visuals();
+        let (fill, color) = if selected {
+            (visuals.selection.bg_fill, visuals.strong_text_color())
+        } else if response.hovered() {
+            (visuals.widgets.hovered.weak_bg_fill, visuals.text_color())
+        } else {
+            (Color32::TRANSPARENT, muted(ui))
+        };
+        ui.painter().rect_filled(rect, CornerRadius::same(6), fill);
+        ui.painter().text(rect.center(), Align2::CENTER_CENTER, label, font.clone(), color);
+    }
     changed
 }
 

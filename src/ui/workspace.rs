@@ -176,7 +176,7 @@ fn empty_state(ui: &mut Ui, state: &AppState, actions: &mut Vec<Action>) {
     });
 }
 
-fn panes(ui: &mut Ui, ws: &mut Workspace<'_>, repo: &Repo, tab: &Tab) {
+pub(super) fn panes(ui: &mut Ui, ws: &mut Workspace<'_>, repo: &Repo, tab: &Tab) {
     let Workspace { state, pool, pending_focus, actions, drag, .. } = ws;
     // Inset so square terminal backgrounds stay inside the card's rounded corners.
     let area =

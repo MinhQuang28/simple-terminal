@@ -31,13 +31,15 @@ pub fn repo_block(
     actions: &mut Vec<Action>,
 ) {
     let presets = &state.settings.presets;
+    let layouts = &state.settings.layouts;
     let opens = state.settings.repo_opens;
     // A folded repo has no worktree row to carry the highlight, so it stays on the repo.
     let selected = state.selected_repo == Some(repo.id)
         || (repo.tabs_collapsed && worktrees.iter().any(|w| state.selected_repo == Some(w.id)));
     let pr = prs.pr(&repo.path).flatten();
     let status = git.status(&repo.path);
-    let row = RepoRow { repo, status: status.as_deref(), pr: pr.as_deref(), pool, now, presets, opens };
+    let row =
+        RepoRow { repo, status: status.as_deref(), pr: pr.as_deref(), pool, now, presets, opens, layouts };
     let expandable = !worktrees.is_empty();
     match state.settings.repo_layout {
         RepoLayout::Compact => repo_row(ui, &row, selected, expandable, actions),
@@ -57,6 +59,7 @@ pub fn repo_block(
                 pool,
                 now,
                 presets,
+                layouts,
                 opens,
             };
             let shown = state.selected_repo == Some(worktree.id);
@@ -169,6 +172,6 @@ pub fn select_and_open(row: &RepoRow, actions: &mut Vec<Action>) {
     let repo = row.repo;
     actions.push(Action::SelectRepo(repo.id));
     if repo.tabs.iter().all(|t| t.is_document()) {
-        actions.push(Action::NewTab { repo: repo.id, kind: row.opens });
+        actions.push(Action::StartRepo(repo.id));
     }
 }

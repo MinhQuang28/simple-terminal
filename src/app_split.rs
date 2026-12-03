@@ -82,7 +82,17 @@ impl RepodeckApp {
             .flat_map(|p| &mut p.repos)
             .flat_map(|r| &mut r.tabs)
             .find(|t| t.panes.iter().any(|p| p.id == target))?;
-        let pane = Pane { id: Uuid::new_v4(), kind, cwd, session: None, command: None, parent: None };
+        let pane = Pane {
+            id: Uuid::new_v4(),
+            kind,
+            cwd,
+            session: None,
+            command: None,
+            parent: None,
+            queue: Vec::new(),
+            brief: None,
+            last_turn: None,
+        };
         let id = pane.id;
         let mut layout = tab.layout();
         if !layout.split(target, dir, id) {

@@ -1,16 +1,24 @@
 //! The macOS application menu. winit builds one named after the process ("repodeck"); this
-//! renames its items to the app and adds "Settings…" (⌘,) where macOS apps keep it.
+//! renames its items to the app and adds "Settings…" where macOS apps keep it, on the key the
+//! keymap gives `settings.open` (⌘, by default).
 
+use std::cell::RefCell;
 use std::sync::mpsc::Sender;
 
 use eframe::egui;
+use eframe::egui::{Key, KeyboardShortcut};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSApplication, NSMenuItem};
+use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenuItem};
 use objc2_foundation::{NSString, ns_string};
 
 use crate::app::Job;
+
+thread_local! {
+    /// The "Settings…" item, whose key follows the keymap; AppKit objects stay on the main thread.
+    static SETTINGS_ITEM: RefCell<Option<Retained<NSMenuItem>>> = const { RefCell::new(None) };
+}
 
 /// What the Settings item needs to reach the app: its job queue and a way to wake the frame.
 struct Ivars {
@@ -74,7 +82,7 @@ pub fn install(app_name: &str, jobs: Sender<Job>, ctx: egui::Context) {
             mtm.alloc(),
             ns_string!("Settings…"),
             Some(sel!(openSettings:)),
-            ns_string!(","),
+            ns_string!(""),
         )
     };
     let any: &AnyObject = &target;
@@ -84,4 +92,55 @@ pub fn install(app_name: &str, jobs: Sender<Job>, ctx: egui::Context) {
     app_menu.insertItem_atIndex(&NSMenuItem::separatorItem(mtm), 3);
     // The menu item only holds a weak reference to its target.
     std::mem::forget(target);
+    SETTINGS_ITEM.with(|slot| *slot.borrow_mut() = Some(item));
+    sync_keys();
+}
+
+/// Puts the keymap's key for `settings.open` on the "Settings…" item, or none when it has no
+/// key a menu can show. Call on the main thread after the keymap changes.
+pub fn sync_keys() {
+    let keys = crate::keymap_hint::active();
+    let shortcut = keys.first("settings.open");
+    let (key, mask) = shortcut.and_then(menu_key).unwrap_or((String::new(), NSEventModifierFlags::empty()));
+    SETTINGS_ITEM.with(|slot| {
+        if let Some(item) = slot.borrow().as_ref() {
+            item.setKeyEquivalent(&NSString::from_str(&key));
+            item.setKeyEquivalentModifierMask(mask);
+        }
+    });
+}
+
+/// `shortcut` as AppKit spells a key equivalent: the key's character and the modifier mask.
+fn menu_key(shortcut: &KeyboardShortcut) -> Option<(String, NSEventModifierFlags)> {
+    let function = |offset: u32| char::from_u32(0xF700 + offset).map(String::from);
+    let key = match shortcut.logical_key {
+        Key::ArrowUp => function(0)?,
+        Key::ArrowDown => function(1)?,
+        Key::ArrowLeft => function(2)?,
+        Key::ArrowRight => function(3)?,
+        Key::Enter => "\r".into(),
+        Key::Tab => "\t".into(),
+        Key::Escape => "\u{1b}".into(),
+        Key::Space => " ".into(),
+        key => match key.name().strip_prefix('F').and_then(|n| n.parse::<u32>().ok()) {
+            Some(n) if (1..=35).contains(&n) => function(4 + n - 1)?,
+            _ => {
+                let symbol = key.symbol_or_name();
+                (symbol.chars().count() == 1).then(|| symbol.to_lowercase())?
+            }
+        },
+    };
+    let m = shortcut.modifiers;
+    let mut mask = NSEventModifierFlags::empty();
+    for (on, flag) in [
+        (m.command || m.mac_cmd, NSEventModifierFlags::Command),
+        (m.ctrl, NSEventModifierFlags::Control),
+        (m.alt, NSEventModifierFlags::Option),
+        (m.shift, NSEventModifierFlags::Shift),
+    ] {
+        if on {
+            mask |= flag;
+        }
+    }
+    Some((key, mask))
 }

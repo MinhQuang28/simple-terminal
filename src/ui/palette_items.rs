@@ -55,10 +55,10 @@ pub fn items(state: &AppState, pool: &SessionPool) -> Vec<Item> {
         }
         match active_tab {
             Some(tab) if tab.file.is_some() => {
-                push("Find in file", "⌘F", Action::OpenFind);
-                push("Go to line…", "⌘L", Action::OpenGoToLine);
+                push("Find in file", "find.open", Action::OpenFind);
+                push("Go to line…", "editor.go_to_line", Action::OpenGoToLine);
             }
-            Some(tab) if !tab.is_document() => push("Find in terminal", "⌘F", Action::OpenFind),
+            Some(tab) if !tab.is_document() => push("Find in terminal", "find.open", Action::OpenFind),
             _ => {}
         }
         push("Open file…", "palette.files", Action::OpenQuickOpen);
@@ -103,11 +103,43 @@ pub fn items(state: &AppState, pool: &SessionPool) -> Vec<Item> {
     }
     push("Reopen closed tab", "tab.reopen", Action::ReopenClosedTab);
     push("Next pane needing attention", "attention.next", Action::FocusNextAttention);
+    push("Queue a prompt for the agent…", "agent.queue_prompt", Action::OpenQueue(None));
+    let servers = state.all_pane_ids().filter_map(|id| pool.get(id)).flat_map(|s| s.dev_urls());
+    let mut urls: Vec<String> = servers.map(|(url, _)| url.clone()).collect();
+    urls.dedup();
+    for url in urls {
+        push(&format!("Open {url}"), "", Action::OpenUrl(url));
+    }
+    push("Send a prompt to several panes…", "agent.broadcast", Action::OpenBroadcast);
     push("Mark all notifications read", "", Action::MarkNoticesRead);
     push("Toggle sidebar", "panel.toggle", Action::ToggleSidePanel);
+    let code_view = selected.is_some_and(|repo| repo.code_view);
+    push("Switch between code and terminals", "view.toggle", Action::ShowCode(!code_view));
+    push("Toggle terminal panel under the editor", "view.dock", Action::ToggleDock);
     push("Show terminals", "view.terminals", Action::ShowCode(false));
     push("Show code", "view.code", Action::ShowCode(true));
     push("Search in files", "search.files", Action::OpenSearch);
+    push("Search all terminals…", "search.terminals", Action::SearchTerminals);
+    push("Agents overview", "agent.overview", Action::OpenAgentsOverview);
+    push(
+        "Skills, prompts and MCP servers",
+        "panel.library",
+        Action::SetSidePanel(crate::model::SidePanel::Library),
+    );
+    let agent_pane = active_tab.and_then(|t| t.active_pane).filter(|p| pool.agent_status(*p).is_some());
+    if let Some(pane) = agent_pane {
+        push("Last turn's changes", "agent.last_turn", Action::OpenTurnChanges(pane));
+        push("Task brief…", "agent.brief", Action::OpenBrief(pane));
+    }
+    if let Some(repo) = selected {
+        push("Agent permissions", "agent.permissions", Action::OpenPermissions(repo.id));
+        for (index, layout) in state.settings.layouts.iter().enumerate() {
+            push(&format!("Open layout “{}”", layout.name), "", Action::OpenLayout { repo: repo.id, index });
+        }
+    }
+    if let (Some(repo), Some(tab)) = (selected, active_tab.filter(|t| !t.is_document())) {
+        push("Save tab as layout…", "", Action::OpenSaveLayout { repo: repo.id, tab: tab.id });
+    }
     push("Format document", "editor.format", Action::FormatActiveFile);
     push("Split editor", "editor.split", Action::ToggleSplitEditor);
     push("Show changes", "", Action::SetSidePanel(SidePanel::Changes));

@@ -37,6 +37,8 @@ fn worktree_subcommands_and_the_older_form() {
     assert_eq!(request("worktree list / --json").unwrap(), format!("worktree.list\t{root}\tjson"));
     let new = request("worktree new / --branch feat/x --shell").unwrap();
     assert!(new.starts_with(&format!("worktree.new\t{root}\tfeat/x\t\tshell\t")), "{new}");
+    let bare = request("worktree new / --branch feat/y --no-tab").unwrap();
+    assert!(bare.starts_with(&format!("worktree.new\t{root}\tfeat/y\t\tnone\t")), "{bare}");
     assert_eq!(
         request("worktree remove / --delete-branch").unwrap(),
         format!("worktree.remove\t{root}\tdelete-branch\t")

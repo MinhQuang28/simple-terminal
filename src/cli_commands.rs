@@ -95,6 +95,7 @@ pub fn build(verb: &str, args: &mut Vec<String>) -> Option<Result<Request, Strin
             }
         }
         "worktree" => worktree(args),
+        "turn" | "brief" => crate::cli_agent_info::build(verb, args),
         _ => None,
     }
 }
@@ -145,7 +146,11 @@ fn worktree(args: &mut Vec<String>) -> Option<Result<Request, String>> {
             args.remove(0);
             let branch = take_value(args, "--branch").unwrap_or_default();
             let task = take_value(args, "--task").unwrap_or_default();
-            let kind = if take_flag(args, "--shell") { "shell" } else { "claude" };
+            let kind = match (take_flag(args, "--no-tab"), take_flag(args, "--shell")) {
+                (true, _) => "none",
+                (_, true) => "shell",
+                _ => "claude",
+            };
             let folder = folder_arg(args);
             format!("worktree.new\t{folder}\t{}\t{}\t{kind}\t{}", clean(&branch), clean(&task), this_pane())
         }

@@ -4,14 +4,14 @@ use std::sync::Arc;
 use super::buffer::{Buffer, Content, is_markdown};
 use super::commands::{self, EditorCommand, Request};
 use super::cursors;
-use super::find_bar::{self, BarKind, EditorBar, Found, Jump, char_index, line_of};
+use super::find_bar::{self, BarKind, Found, Jump, char_index, line_of};
 use super::{gutter, highlight, markdown};
 use crate::model::Settings;
 use eframe::egui::text::{CCursor, CCursorRange, LayoutJob};
 use eframe::egui::text_edit::TextEditOutput;
 use eframe::egui::{
-    Align, Button, Color32, FocusDirection, FontId, Frame, Galley, Id, Key, Layout, Margin, Modifiers, Rect,
-    RichText, ScrollArea, TextBuffer, TextEdit, TextFormat, Ui, pos2,
+    Align, Button, Color32, FocusDirection, FontId, Frame, Galley, Id, Layout, Margin, Rect, RichText,
+    ScrollArea, TextBuffer, TextEdit, TextFormat, Ui, pos2,
 };
 
 /// Highlighting re-runs on every edit, so very large files are shown as plain text.
@@ -100,15 +100,6 @@ pub fn show(
         ui.fonts_mut(|f| f.layout_job(job))
     };
 
-    // ⌘F and ⌘L open the find and go-to-line bars while a file shows.
-    let (find, go_to) = ui.input_mut(|i| {
-        (i.consume_key(Modifiers::COMMAND, Key::F), i.consume_key(Modifiers::COMMAND, Key::L))
-    });
-    if find {
-        *bar = Some(EditorBar::new(BarKind::Find));
-    } else if go_to {
-        *bar = Some(EditorBar::new(BarKind::GoToLine));
-    }
     let mut jump = goto.map(|(line, col)| {
         let index = char_index(text, line, col);
         Jump { start: index, end: index }

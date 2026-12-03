@@ -127,11 +127,11 @@ impl SessionPool {
         self.sessions.get(&pane)?.agent_status()
     }
 
-    /// The most recent subscription limits any Claude Code pane reported; they're account-wide.
-    pub fn latest_limits(&self) -> Option<StatusLine> {
+    /// The most recent subscription limits any pane of `agent` reported; they're account-wide.
+    pub fn latest_limits(&self, agent: Agent) -> Option<StatusLine> {
         self.sessions
             .values()
-            .filter(|session| matches!(session.agent_kind(), None | Some(Agent::Claude)))
+            .filter(|session| session.agent_kind().unwrap_or(Agent::Claude) == agent)
             .filter_map(TerminalSession::agent_status_line)
             .filter(StatusLine::has_limits)
             .max_by_key(|s| s.reported_at)

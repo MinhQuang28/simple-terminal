@@ -26,15 +26,26 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
 - **Launch presets** (Settings → Agent) — commands such as `npm run dev` or `codex` in each repo's
   **+** menu, run in a terminal or as an agent with status. A terminal preset's command runs
   again when the pane is restored or restarted.
-- **Rebindable keys** — put overrides in `keys.json` in the data folder, read at startup, e.g.
-  `{"tab.new": "ctrl+t", "tab.reopen": null}`. Command names and defaults are in `src/keymap.rs`; menus and
-  the palette show the keys you bound.
-- **Code view** (⌘2; ⌘1 back to the terminals) — each repo's files and diffs open in their own
+- **Saved layouts** — "Save layout…" in a tab's menu keeps its splits and what each pane runs
+  (e.g. dev server | agent / shell); open it again from any repo's **+** menu or the palette, or
+  pick it under the repo's "When opened, start" so the repo starts with it. Listed with a thumbnail
+  in Settings → Agent.
+- **Dev server links** — when a terminal prints a `localhost` URL and the port is listening, its
+  tab shows a `:PORT` chip that opens it in the browser.
+- **Search all terminals** (⌥⌘F) — one query over every pane's output, matches grouped by pane;
+  Enter jumps to the line.
+- **Rebindable keys** (Settings → Keyboard) — click a command's keys and press the new ones, remove
+  them or go back to the default; changes apply at once, and menus and the palette show the keys you
+  bound. They are kept in `keys.json` in the data folder, which you can also edit by hand (read at
+  startup), e.g. `{"tab.new": "ctrl+t", "tab.reopen": null}`; command names and defaults are in
+  `src/keymap.rs`.
+- **Code view** (⌃` switches between it and the terminals) — each repo's files and diffs open in their own
   VS Code-style view, an explorer beside file tabs and a breadcrumb, never mixed in with the
   terminal and agent tabs, with [vscode-icons](https://github.com/vscode-icons/vscode-icons) file
   and folder icons. Each view remembers its own active tab. There a VS Code-style sidebar
   takes the project sidebar's place — Files, Search (⇧⌘F, with match case, whole word and regex),
-  Changes and Library — and ⌘B toggles it. The terminals keep the project sidebar alone.
+  Changes and Library — and ⌘B toggles it. The terminals keep the project sidebar alone. ⌘J opens
+  a terminal panel under the editor, VS Code-style, showing the repo's terminal tabs; its bar drags.
 - **Built-in editor** — syntax highlighting in VS Code's Dark+ colours (Light+ on light themes), find (⌘F), go to line (⌘L),
   optional word wrap — and a rendered **Markdown preview**. Gitignored files are hidden; the ⊘
   button in the top bar lists them too, muted.
@@ -47,6 +58,22 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
 
 ### Coding agents
 
+- **Agents overview** (⇧⌘A, or ⊞ in the Agents header) — every agent on one sheet: status and for
+  how long, task, model, context use and where it runs, the ones needing you first; approvals can
+  be answered from it. Health checks flag an agent working with no output for 10 minutes,
+  waiting on you for 5, past 80% context, a failed turn, an exited process or a paused queue —
+  also as a **!** on its sidebar row. The **Repos** tab shows each repo's changes, pull request
+  and CI, agents and dev servers.
+- **What each turn changed** — when an agent finishes, the files it changed with lines added
+  and removed ("Last turn" in the overview or the palette); a click opens the diff.
+- **Task brief** ("Task brief…" in an agent tab's menu) — a goal and acceptance criteria kept
+  with the agent, sent to it as a prompt and ticked off as they are met.
+- **Agent permissions** (repo menu) — the allow, ask and deny rules and mode from the user's and
+  the project's Claude Code settings, each file a click away.
+- **Prompt queue** (⌥⌘↩, or "Queue prompts…" in a tab's menu) — line up prompts for an agent; each
+  is sent when it reports Done, the tab shows how many wait, and the queue pauses if the agent
+  stops on an error or asks for approval.
+- **Send to several agents** (⇧⌘B) — one prompt to the agents you tick; busy ones get it queued.
 - **Status from any terminal tab** — Repodeck speaks OSC 7501, the Program Status Protocol, so
   `claude` typed into an ordinary terminal tab (Claude Code 2.1.295+) shows Working, Done or
   Approve? too, without hooks; so does any other program that reports it. Codex doesn't speak
@@ -76,7 +103,9 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
   command keeps working.
 - **Resume past conversations** — the clock button lists the repo's Claude sessions; pick one to
   resume it in a new tab. Restarted agent panes resume where they left off.
-- **Prompt library** — reusable prompts, plus the skills and MCP servers available in the repo.
+- **Prompt library** — reusable prompts, plus the skills (yours, the repo's and installed
+  plugins', with what each does and a filter) and MCP servers available in the repo; "Use" types a
+  skill's command into the agent.
 - **Diff review** — view a file's changes, comment on lines, and send the diff with your notes to Claude.
 
 ### Git & GitHub
@@ -107,6 +136,13 @@ repodeck focus "$REPODECK_PANE"    # bring a pane to the front
 repodeck list                      # every pane: repo, path, tab, id, kind, agent status
 repodeck split -- npm run dev      # shell beside this pane running a command; prints its id
 repodeck split --claude -- "review src/"   # a second agent with a first prompt
+repodeck send --panes <id>,<id> "run the tests"   # same prompt to several panes
+repodeck queue --pane <id> "then update the docs" # sent when the agent is next done
+repodeck layout save "Dev trio"    # keep this tab's splits and commands; `layout open <name>`
+repodeck wait --pane <id>          # until its turn ends; then how, and the files it changed
+repodeck turn --pane <id>          # files its last turn changed, +/- lines each
+repodeck brief --pane <id> --goal "…"   # then --add "…" per criterion, then --send
+repodeck brief --check 1           # an agent ticks a criterion of its own brief
 repodeck claude . --task "fix the failing test"
 repodeck worktree . --task "add rate limiting"   # same, in a new worktree and branch
 repodeck send --pane <id> "yes"    # type into a pane and press Return
@@ -215,9 +251,13 @@ UI pass took. Run the same workload against each build, with the window visible.
 | ⌥⌘T      | Reopen closed tab            | ⇧⌘W      | Close tab                  |
 | ⌃⌘N      | Next pane needing attention  | ⌘B       | Toggle Code sidebar        |
 | ⌘,       | Settings                     | ⌘K       | Clear terminal             |
-| ⌘1       | Terminals view               | ⌘2       | Code view                  |
+| ⌃`       | Switch code / terminals      | ⌘1…⌘9    | Select tab 1…9             |
+| ⌘J       | Terminal panel under editor  | ⌘↑ ⌘↓    | Previous / next prompt     |
+| ⌥⌘↩      | Queue a prompt for the agent | ⇧⌘B      | Send a prompt to agents    |
+| ⌥⌘F      | Search all terminals         | ⇧⌘A      | Agents overview            |
+| ⇧⌘I      | Notifications                |          |                            |
 
-In the Code view the editor takes VS Code's keys (rebindable as `editor.*` in `keys.json`):
+In the Code view the editor takes VS Code's keys (rebindable under Editor in Settings → Keyboard):
 
 | Shortcut     | Action                                  | Shortcut     | Action                             |
 | ------------ | --------------------------------------- | ------------ | ---------------------------------- |

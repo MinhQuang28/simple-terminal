@@ -2,6 +2,9 @@ mod agent;
 mod appearance;
 mod controls;
 mod fields;
+mod keyboard;
+mod keyboard_row;
+mod layouts;
 mod nav;
 mod notifications;
 mod presets;
@@ -25,6 +28,7 @@ pub enum Page {
     Appearance,
     Typography,
     Notifications,
+    Keyboard,
     Terminal,
     Agents,
 }
@@ -35,6 +39,7 @@ impl Page {
             Page::Appearance => "Appearance",
             Page::Typography => "Typography",
             Page::Notifications => "Notifications",
+            Page::Keyboard => "Keyboard",
             Page::Terminal => "Terminal",
             Page::Agents => "Agents",
         }
@@ -45,6 +50,7 @@ impl Page {
             Page::Appearance => "Theme, colors and the overall look of Repodeck.",
             Page::Typography => "Fonts and spacing for terminals, the editor and the app.",
             Page::Notifications => "System notifications and sounds when a pane needs you.",
+            Page::Keyboard => "The keys for each command. + records another key, × removes one.",
             Page::Terminal => "Cursor and shell behaviour of terminal panes.",
             Page::Agents => "Commands Repodeck runs in agent tabs.",
         }
@@ -74,7 +80,9 @@ pub fn show(
     let window_bg = settings.theme.window_background();
     let content_bg = settings.theme.background.color();
 
-    if ui.input(|i| i.key_pressed(Key::Escape)) && ui.memory(|m| m.focused().is_none()) {
+    // While the Keyboard page waits for a command's new keys, Esc cancels that instead.
+    let recording = recording_key(ui.ctx());
+    if !recording && ui.input(|i| i.key_pressed(Key::Escape)) && ui.memory(|m| m.focused().is_none()) {
         *open = false;
     }
 
@@ -98,6 +106,7 @@ pub fn show(
                         Page::Appearance => appearance::show(ui, settings),
                         Page::Typography => typography::show(ui, settings, fonts),
                         Page::Notifications => notifications::show(ui, settings, permission),
+                        Page::Keyboard => keyboard::show(ui),
                         Page::Terminal => terminal::show(ui, settings),
                         Page::Agents => agent::show(ui, settings),
                     }
@@ -113,6 +122,12 @@ pub fn show(
             || settings.scrollback_lines != before.scrollback_lines,
         any: *settings != before,
     }
+}
+
+/// Whether the Keyboard page is waiting for a command's new keys, which must reach it instead
+/// of running the commands they are bound to.
+pub fn recording_key(ctx: &egui::Context) -> bool {
+    keyboard::recording(ctx).is_some()
 }
 
 fn page_header(ui: &mut Ui, page: Page) {
@@ -131,6 +146,7 @@ fn page_icon(ui: &mut Ui, page: Page, size: f32) {
         Page::Appearance => ("◐", egui::FontId::proportional(size * 0.8)),
         Page::Typography => ("Aa", egui::FontId::proportional(size * 0.7)),
         Page::Notifications => ("🔔", egui::FontId::proportional(size * 0.8)),
+        Page::Keyboard => ("⌘", egui::FontId::proportional(size * 0.8)),
         Page::Terminal => (">_", egui::FontId::monospace(size * 0.65)),
         Page::Agents => return claude_icon::icon(ui, size * 0.6),
     };

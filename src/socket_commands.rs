@@ -12,7 +12,7 @@ use crate::app::RepodeckApp;
 use crate::finder_service::FolderRequest;
 use crate::model::{PaneKind, SplitDir};
 use crate::terminal::content_rows;
-use crate::{socket_agents, socket_control, socket_queries, socket_worktree};
+use crate::{socket_agent_info, socket_agents, socket_control, socket_queries, socket_worktree};
 
 /// Most lines `read` returns.
 const MAX_READ_LINES: usize = 2000;
@@ -29,7 +29,12 @@ fn dispatch(app: &mut RepodeckApp, fields: &[&str]) -> Result<String, String> {
         ["worktree", path, task, from] => start_worktree(app, path, task, from),
         ["split", pane, dir, kind, run, from] => split(app, pane, dir, kind, run, from),
         ["status", pane] => status(app, pane),
+        ["send", panes, mode, text] if panes.contains(',') => send_many(app, panes, *mode == "enter", text),
         ["send", pane, mode, text] => send(app, pane, *mode == "enter", text),
+        ["queue", pane, op, text] => queue(app, pane, op, text),
+        ["layout", op, name, pane, path] => layout(app, op, name, pane, path),
+        ["turn", pane, since, json] => socket_agent_info::turn(app, pane, since, *json == "json"),
+        ["brief", pane, op, value, json] => socket_agent_info::brief(app, pane, op, value, *json == "json"),
         ["read", pane, lines] => read(app, pane, lines),
         ["status.json", pane] => socket_queries::status(app, pane_id(pane)?),
         ["projects", json] => socket_queries::projects(app, *json == "json"),
@@ -39,7 +44,7 @@ fn dispatch(app: &mut RepodeckApp, fields: &[&str]) -> Result<String, String> {
         ["inbox", json] => socket_queries::inbox(app, *json == "json"),
         ["inbox.mark", verb] => socket_control::inbox(app, verb),
         ["worktree.new", path, branch, task, kind, from] => {
-            socket_worktree::worktree_new(app, path, branch, task, *kind == "shell", from)
+            socket_worktree::worktree_new(app, path, branch, task, kind, from)
         }
         ["worktree.open", path] => socket_worktree::worktree_open(app, path),
         ["do", name, pane] => {
@@ -64,7 +69,7 @@ fn dispatch(app: &mut RepodeckApp, fields: &[&str]) -> Result<String, String> {
     }
 }
 
-fn pane_id(text: &str) -> Result<Uuid, String> {
+pub(crate) fn pane_id(text: &str) -> Result<Uuid, String> {
     Uuid::parse_str(text)
         .map_err(|_| format!("not a pane id: {text:?} (see $REPODECK_PANE or `repodeck list`)"))
 }
@@ -96,7 +101,7 @@ fn start_worktree(app: &mut RepodeckApp, path: &str, task: &str, from: &str) -> 
     let repo = app.repo_containing(&path).unwrap_or_else(|| app.add_repo_to(None, &path));
     let name = app.state.repo(repo).map(|r| r.name.clone()).unwrap_or_default();
     let task = (!task.is_empty()).then(|| task.to_string());
-    app.create_worktree(repo, None, task, Uuid::parse_str(from).ok(), PaneKind::Agent);
+    app.create_worktree(repo, None, task, Uuid::parse_str(from).ok(), Some(PaneKind::Agent));
     Ok(format!("creating a worktree of {name}; its tab appears when it's ready"))
 }
 
@@ -151,11 +156,82 @@ fn status(app: &RepodeckApp, pane: &str) -> Result<String, String> {
 /// Types `text` into `pane` as a paste, then presses Return when `enter`.
 fn send(app: &mut RepodeckApp, pane: &str, enter: bool, text: &str) -> Result<String, String> {
     let session = app.pool.get_mut(pane_id(pane)?).ok_or("pane not running (open it once to start it)")?;
-    session.paste(text);
     if enter {
-        session.send_input(b"\r".to_vec());
+        crate::prompt_queue::send(session, text);
+    } else {
+        session.paste(text);
     }
     Ok("ok".into())
+}
+
+/// [`send`] to each of the comma-separated `panes`; one line per pane, "ok" or why it failed.
+fn send_many(app: &mut RepodeckApp, panes: &str, enter: bool, text: &str) -> Result<String, String> {
+    let lines: Vec<String> = panes
+        .split(',')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(|pane| match send(app, pane, enter, text) {
+            Ok(reply) => format!("{pane}\t{reply}"),
+            Err(err) => format!("{pane}\terror: {err}"),
+        })
+        .collect();
+    Ok(lines.join("\n"))
+}
+
+/// Adds `text` to the queue of `pane`'s agent (sent at once when it is free), lists the queue,
+/// or clears it.
+fn queue(app: &mut RepodeckApp, pane: &str, op: &str, text: &str) -> Result<String, String> {
+    let id = pane_id(pane)?;
+    match op {
+        "add" if text.trim().is_empty() => Err("nothing to queue".into()),
+        "add" => match app.submit_prompt(id, text.trim().to_string()) {
+            Some(crate::prompt_queue::Submitted::Sent) => Ok("sent".into()),
+            Some(crate::prompt_queue::Submitted::Queued) => {
+                let waiting = app.state.find_pane(id).map_or(0, |(_, _, p)| p.queue.len());
+                Ok(format!("queued ({waiting} waiting)"))
+            }
+            None => Err("pane not running (open it once to start it)".into()),
+        },
+        "clear" => {
+            let pane = app.state.pane_mut(id).ok_or("no such pane")?;
+            let cleared = std::mem::take(&mut pane.queue).len();
+            app.dirty = true;
+            Ok(format!("cleared {cleared}"))
+        }
+        _ => {
+            let (_, _, pane) = app.state.find_pane(id).ok_or("no such pane")?;
+            let lines: Vec<String> =
+                pane.queue.iter().enumerate().map(|(i, p)| format!("{}\t{p}", i + 1)).collect();
+            Ok(lines.join("\n"))
+        }
+    }
+}
+
+/// Saves the tab holding `pane` as layout `name`, opens layout `name` in the repo at `path`, or
+/// lists the saved layouts.
+fn layout(app: &mut RepodeckApp, op: &str, name: &str, pane: &str, path: &str) -> Result<String, String> {
+    let index = |app: &RepodeckApp| app.state.settings.layouts.iter().position(|l| l.name == name);
+    match op {
+        "save" if name.trim().is_empty() => Err("usage: repodeck layout save <name> [--pane <id>]".into()),
+        "save" => {
+            let (repo, tab, _) = app.state.find_pane(pane_id(pane)?).ok_or("no such pane")?;
+            let (repo, tab) = (repo.id, tab.id);
+            app.save_layout(repo, tab, name.trim().to_string());
+            Ok("saved".into())
+        }
+        "open" => {
+            let index = index(app).ok_or_else(|| format!("no layout named {name:?}"))?;
+            let repo = socket_queries::repo_at(app, path)?;
+            app.open_layout(repo, index);
+            let opened = app.state.repo(repo).and_then(|r| r.tabs.last()).map(|t| t.panes.len()).unwrap_or(0);
+            Ok(format!("opened {opened} panes"))
+        }
+        _ => {
+            let rows =
+                app.state.settings.layouts.iter().map(|l| format!("{}\t{} panes", l.name, l.root.panes()));
+            Ok(rows.collect::<Vec<_>>().join("\n"))
+        }
+    }
 }
 
 /// The last `lines` lines `pane` shows, history included, without the blank rows below them.

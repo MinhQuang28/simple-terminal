@@ -232,6 +232,7 @@ fn entry_row(
             if let Some(status) = status.filter(|s| s.needs_attention()) {
                 agent_status::pill(ui, status);
             }
+            health_mark(ui, tab, pool);
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 program_icon::icon(ui, ICON_SIZE, tab_program(tab, pool));
                 let pin = if tab.pinned { "📌 " } else { "" };
@@ -268,4 +269,24 @@ fn entry_row(
         ui.separator();
         tab_menu(ui, state, repo.id, tab.id, actions);
     });
+}
+
+/// A small "!" when a check in `agent_health` finds something in one of the tab's panes, its
+/// findings in the tooltip; red for a serious one. A failed turn already shows as a pill.
+fn health_mark(ui: &mut Ui, tab: &Tab, pool: &SessionPool) {
+    use crate::agent_health::{self, Facts, Severity};
+    let issues: Vec<_> = tab
+        .panes
+        .iter()
+        .filter_map(|pane| Some(agent_health::check(&Facts::of(pool.get(pane.id)?, pane))))
+        .flatten()
+        .filter(|issue| issue.label != agent_health::FAILED)
+        .collect();
+    let Some(worst) = issues.iter().map(|i| i.severity).max() else { return };
+    let color = match worst {
+        Severity::Danger => super::design::danger(ui),
+        Severity::Warn => ui.visuals().warn_fg_color,
+    };
+    let tip = issues.iter().map(|i| format!("{} — {}", i.label, i.detail)).collect::<Vec<_>>().join("\n");
+    super::widgets::tag(ui, "!", color).on_hover_text(tip);
 }

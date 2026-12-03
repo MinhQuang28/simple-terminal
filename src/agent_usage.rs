@@ -92,13 +92,23 @@ impl RolloutUsage {
             return;
         }
         self.modified = Some(modified);
-        if let Some(status) = tail(&self.path).and_then(|text| parse_rollout(&text, now())) {
+        let Some(text) = tail(&self.path) else { return };
+        if self.model.is_none() {
+            self.model = model_in(&text);
+        }
+        if let Some(mut status) = parse_rollout(&text, now()) {
+            // A count without limits doesn't mean they went away.
+            if let Some(previous) = self.latest.take().filter(|_| !status.has_limits()) {
+                (status.five_hour, status.seven_day, status.others) =
+                    (previous.five_hour, previous.seven_day, previous.others);
+            }
             self.latest = Some(status);
         }
     }
 }
 
-fn tail(path: &Path) -> Option<String> {
+/// The end of a session file, where its latest records are.
+pub fn tail(path: &Path) -> Option<String> {
     let mut file = File::open(path).ok()?;
     let len = file.metadata().ok()?.len();
     file.seek(SeekFrom::Start(len.saturating_sub(TAIL_BYTES))).ok()?;
@@ -109,32 +119,52 @@ fn tail(path: &Path) -> Option<String> {
 
 /// The last token count in a session file's text: context in use and the account's limits.
 fn parse_rollout(text: &str, reported_at: u64) -> Option<StatusLine> {
-    let count = text
+    let counts: Vec<Value> = text
         .lines()
         .rev()
         .filter(|line| line.contains("\"token_count\""))
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .find(|record| record["payload"]["type"] == "token_count")?;
-    let payload = &count["payload"];
+        .filter(|record| record["payload"]["type"] == "token_count")
+        .collect();
+    let payload = &counts.first()?["payload"];
     let mut status = StatusLine { reported_at, ..Default::default() };
     let used = payload["info"]["last_token_usage"]["total_tokens"].as_f64();
     let size = payload["info"]["model_context_window"].as_f64().filter(|size| *size > 0.0);
     status.context_percent = used.zip(size).map(|(used, size)| (used / size * 100.0).min(100.0));
-    for slot in ["primary", "secondary"] {
-        let window = &payload["rate_limits"][slot];
-        let (Some(used_percent), Some(resets_at)) =
-            (window["used_percent"].as_f64(), window["resets_at"].as_u64())
-        else {
-            continue;
-        };
-        let limit = Limit { used_percent, resets_at };
-        match window["window_minutes"].as_u64() {
-            Some(FIVE_HOURS) => status.five_hour = Some(limit),
-            Some(SEVEN_DAYS) => status.seven_day = Some(limit),
-            minutes => status.others.push(Window { key: window_name(minutes), limit }),
+    // Codex does not necessarily repeat rate_limits on every token_count event. Use the
+    // newest context event, but keep looking backwards until each reported window is found.
+    for count in counts {
+        for slot in ["primary", "secondary"] {
+            let window = &count["payload"]["rate_limits"][slot];
+            let (Some(used_percent), Some(resets_at)) =
+                (window["used_percent"].as_f64(), window["resets_at"].as_u64())
+            else {
+                continue;
+            };
+            let limit = Limit { used_percent, resets_at };
+            match window["window_minutes"].as_u64() {
+                Some(FIVE_HOURS) if status.five_hour.is_none() => status.five_hour = Some(limit),
+                Some(SEVEN_DAYS) if status.seven_day.is_none() => status.seven_day = Some(limit),
+                Some(minutes) => {
+                    let key = window_name(Some(minutes));
+                    if !status.others.iter().any(|window| window.key == key) {
+                        status.others.push(Window { key, limit });
+                    }
+                }
+                None => {}
+            }
         }
     }
     Some(status)
+}
+
+/// The model of the session's latest turn, for when no hook named it.
+fn model_in(text: &str) -> Option<String> {
+    text.lines()
+        .rev()
+        .filter(|line| line.contains("\"turn_context\""))
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .find_map(|record| record["payload"]["model"].as_str().map(str::to_owned))
 }
 
 fn window_name(minutes: Option<u64>) -> String {
@@ -181,10 +211,20 @@ mod tests {
         );
         let status = parse_rollout(&text, 7).unwrap();
         assert_eq!(status.context_percent, Some(25.0));
-        assert_eq!(status.five_hour, None);
+        assert_eq!(status.five_hour, Some(Limit { used_percent: 12.0, resets_at: 99 }));
         assert_eq!(status.others[0].label(), "Monthly");
         assert_eq!(status.others[0].limit, Limit { used_percent: 12.0, resets_at: 99 });
+        let latest_without_limits = json!({ "type": "event_msg", "payload": { "type": "token_count",
+            "info": { "last_token_usage": { "total_tokens": 60_000 }, "model_context_window": 200_000 },
+            "rate_limits": {} } })
+        .to_string();
+        let status =
+            parse_rollout(&format!("{}\n{latest_without_limits}", record(50_000, 43_200)), 7).unwrap();
+        assert_eq!(status.context_percent, Some(30.0));
+        assert_eq!(status.others[0].label(), "Monthly");
         assert!(parse_rollout("{\"type\":\"session_meta\"}", 7).is_none());
+        let turn = r#"{"type":"turn_context","payload":{"model":"gpt-5"}}"#;
+        assert_eq!(model_in(&format!("{turn}\n{}", record(1, 300))).as_deref(), Some("gpt-5"));
         assert!(RolloutUsage::open("/x/transcript.jsonl").is_none());
         assert!(RolloutUsage::open("/x/rollout-2026.jsonl").is_some());
     }

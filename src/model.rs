@@ -100,6 +100,8 @@ pub struct Settings {
     pub notifications: bool,
     /// Commands offered in each repo's new-tab menu besides a terminal and a Claude session.
     pub presets: Vec<LaunchPreset>,
+    /// Saved tab layouts, offered in each repo's + menu (`layout_preset`).
+    pub layouts: Vec<crate::layout_preset::LayoutPreset>,
     /// Play the system alert sound with each notification.
     pub notification_sound: bool,
     /// Command for ⌘-clicked file paths, with `{path}`, `{line}` and `{col}` placeholders; empty
@@ -140,6 +142,7 @@ impl Default for Settings {
             agent_prompt_at_bottom: true,
             notifications: true,
             presets: Vec::new(),
+            layouts: Vec::new(),
             notification_sound: true,
             external_editor: String::new(),
             editor_word_wrap: false,
@@ -236,12 +239,20 @@ pub struct Repo {
     /// Active tab of the view that isn't showing, brought back when switching to it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parked_tab: Option<Uuid>,
+    /// Height of the terminal panel under the Code view's editor, as a share of the card, while
+    /// it is open (⌘J); it shows the terminals' active tab (`parked_tab`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dock: Option<f32>,
     /// File tab shown again in a second editor beside the active one (⌘\\).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub split_tab: Option<Uuid>,
     /// Temporary branch of a worktree made in one step, renamed after Claude's first prompt there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub temp_branch: Option<String>,
+    /// Name of the saved layout opened when the repo is shown with nothing running in it, in
+    /// place of the "Opening a repository starts" setting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub startup_layout: Option<String>,
     /// The repo this is a linked worktree of; its tabs then show inside that repo in the sidebar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree_of: Option<Uuid>,
@@ -316,6 +327,15 @@ pub struct Pane {
     /// The pane whose agent started this one (through the `repodeck` CLI), which it reports to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<Uuid>,
+    /// Prompts waiting for the agent: the first is sent each time it finishes (`prompt_queue`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub queue: Vec<String>,
+    /// What the agent's task is for and how to tell it is done (`task_brief`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brief: Option<crate::task_brief::Brief>,
+    /// What the agent's latest finished turn changed (`turn_changes`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_turn: Option<crate::turn_changes::TurnSummary>,
 }
 
 impl Project {
@@ -342,6 +362,8 @@ impl Repo {
             parked_tab: None,
             split_tab: None,
             temp_branch: None,
+            dock: None,
+            startup_layout: None,
             worktree_of: None,
         }
     }
@@ -358,7 +380,17 @@ impl Repo {
 
 impl Tab {
     pub fn new(kind: PaneKind) -> Self {
-        let pane = Pane { id: Uuid::new_v4(), kind, cwd: None, session: None, command: None, parent: None };
+        let pane = Pane {
+            id: Uuid::new_v4(),
+            kind,
+            cwd: None,
+            session: None,
+            command: None,
+            parent: None,
+            queue: Vec::new(),
+            brief: None,
+            last_turn: None,
+        };
         let title = match kind {
             PaneKind::Shell => "Terminal",
             PaneKind::Agent => "Claude",
@@ -444,6 +476,18 @@ impl AppState {
 
     pub fn repo_mut(&mut self, id: Uuid) -> Option<&mut Repo> {
         self.projects.iter_mut().flat_map(|p| &mut p.repos).find(|r| r.id == id)
+    }
+
+    /// The repo, tab and pane `pane` lives in.
+    pub fn find_pane(&self, pane: Uuid) -> Option<(&Repo, &Tab, &Pane)> {
+        self.projects.iter().flat_map(|p| &p.repos).find_map(|r| {
+            r.tabs.iter().find_map(|t| t.panes.iter().find(|p| p.id == pane).map(|p| (r, t, p)))
+        })
+    }
+
+    pub fn pane_mut(&mut self, pane: Uuid) -> Option<&mut Pane> {
+        let panes = self.projects.iter_mut().flat_map(|p| &mut p.repos).flat_map(|r| &mut r.tabs);
+        panes.flat_map(|t| &mut t.panes).find(|p| p.id == pane)
     }
 
     pub fn all_pane_ids(&self) -> impl Iterator<Item = Uuid> + '_ {

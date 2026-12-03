@@ -87,9 +87,28 @@ pub fn run() -> bool {
             format!("split\t{pane}\t{dir}\t{kind}\t{}\t{}", clean(&run.unwrap_or_default()), this_pane())
         }
         "send" => {
-            let pane = take_value(&mut args, "--pane").unwrap_or_else(this_pane);
+            let panes = take_value(&mut args, "--panes");
+            let pane = panes.or_else(|| take_value(&mut args, "--pane")).unwrap_or_else(this_pane);
             let mode = if take_flag(&mut args, "--no-enter") { "raw" } else { "enter" };
             format!("send\t{pane}\t{mode}\t{}", clean(&args.join(" ")))
+        }
+        "layout" => {
+            let pane = take_value(&mut args, "--pane").unwrap_or_else(this_pane);
+            let op = if args.is_empty() { "list".to_string() } else { args.remove(0) };
+            let name = args.first().cloned().unwrap_or_default();
+            let folder = args.get(1).cloned().unwrap_or_else(|| ".".into());
+            let path = std::fs::canonicalize(&folder).unwrap_or_else(|_| folder.into());
+            format!("layout\t{}\t{}\t{}\t{}", clean(&op), clean(&name), pane, path.display())
+        }
+        "queue" => {
+            let pane = take_value(&mut args, "--pane").unwrap_or_else(this_pane);
+            let op = match (take_flag(&mut args, "--list"), take_flag(&mut args, "--clear")) {
+                (_, true) => "clear",
+                (true, _) => "list",
+                _ if args.is_empty() => "list",
+                _ => "add",
+            };
+            format!("queue\t{pane}\t{op}\t{}", clean(&args.join(" ")))
         }
         "read" => {
             let pane = take_value(&mut args, "--pane").unwrap_or_else(this_pane);
@@ -163,6 +182,7 @@ fn wait(pane: &str, timeout: Duration) {
         std::process::exit(1)
     };
     let started = Instant::now();
+    let since = crate::model::now_secs();
     std::thread::sleep(Duration::from_millis(700));
     loop {
         let reply = socket_api::send(&format!("status\t{pane}"))
@@ -172,6 +192,8 @@ fn wait(pane: &str, timeout: Duration) {
         }
         if let Some(outcome) = turn_outcome(&reply) {
             println!("{outcome}");
+            // What the turn changed, under how it ended.
+            crate::cli_agent_info::print_turn(pane, since);
             return;
         }
         if started.elapsed() >= timeout {

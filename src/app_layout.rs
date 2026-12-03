@@ -70,7 +70,7 @@ impl RepodeckApp {
         let other_agent = self
             .active_pane_id()
             .and_then(|id| self.pool.get(id)?.agent_kind())
-            .filter(|kind| *kind != Agent::Claude && agent_status.is_some());
+            .filter(|kind| *kind != Agent::Claude);
         let agent = chrome::AgentInfo {
             switchable: other_agent.is_none(),
             model: agent_status.as_ref().and_then(|s| s.model.as_deref()),
@@ -92,10 +92,12 @@ impl RepodeckApp {
             .show(ui, |ui| {
                 let context = agent_status.as_ref().and_then(|s| s.context_percent);
                 // Whichever is newer: what Claude was asked directly, or an agent pane's report.
-                let limits = [self.usage.latest(), self.pool.latest_limits()];
                 let limits = match other_agent {
-                    Some(_) => agent_status.clone().filter(StatusLine::has_limits),
-                    None => limits.into_iter().flatten().max_by_key(|l| l.reported_at),
+                    Some(agent) => self.pool.latest_limits(agent),
+                    None => [self.usage.latest(), self.pool.latest_limits(Agent::Claude)]
+                        .into_iter()
+                        .flatten()
+                        .max_by_key(|l| l.reported_at),
                 };
                 let usage = (other_agent.unwrap_or(Agent::Claude), limits.as_ref(), context);
                 chrome::top_bar(ui, &self.state, status.as_deref(), &self.inbox, &self.pool, usage, actions)

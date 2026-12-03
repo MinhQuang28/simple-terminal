@@ -115,10 +115,13 @@ pub struct TerminalSession {
     pub frame: Frame,
     /// UI state of the pane showing this session.
     pub(super) view: super::view::ViewState,
+    pub(super) dev_urls: super::dev_urls::DevUrls,
     pub(super) agent: Option<AgentEvents>,
     /// Which agent the pane was started with, for its icon and label.
     agent_kind: Option<agent_launch::Agent>,
     status_change: Option<(AgentStatus, String)>,
+    /// The agent status last seen and since when, for how long it has been in it.
+    status_seen: (Option<AgentStatus>, Instant),
     /// When Escape last reached the agent mid-turn, while its screen is watched for the result.
     pub(super) escape_at: Option<Instant>,
     /// When the user started looking at this pane while its agent reported "Done".
@@ -271,12 +274,14 @@ impl TerminalSession {
             theme: theme.clone(),
             frame: Frame::default(),
             view: Default::default(),
+            dev_urls: Default::default(),
             agent,
             agent_kind: match launch {
                 Launch::Agent(command) => agent_launch::agent_of(command),
                 _ => None,
             },
             status_change: None,
+            status_seen: (None, Instant::now()),
             escape_at: None,
             transcript_title: None,
             prompt_title: None,
@@ -299,6 +304,14 @@ impl TerminalSession {
 
     pub fn presence(&self) -> Presence {
         Presence::load(&self.presence)
+    }
+
+    /// See `AgentEvents::note_prompt_sent`.
+    pub fn note_prompt_sent(&mut self) {
+        self.note_user_input();
+        if let Some(agent) = &mut self.agent {
+            agent.note_prompt_sent();
+        }
     }
 
     pub fn note_user_input(&mut self) {
@@ -345,6 +358,11 @@ impl TerminalSession {
                 self.program.status().or(last)
             }
         }
+    }
+
+    /// How long the agent has been in its current status, give or take a frame.
+    pub fn agent_status_age(&self) -> Duration {
+        self.status_seen.1.elapsed()
     }
 
     pub fn agent_status_line(&self) -> Option<StatusLine> {
@@ -468,6 +486,10 @@ impl TerminalSession {
 
     /// Drains PTY events; returns text the terminal asked to put on the clipboard.
     pub fn process_events(&mut self) -> Option<String> {
+        let status = self.agent_status();
+        if status != self.status_seen.0 {
+            self.status_seen = (status, Instant::now());
+        }
         self.drain_osc();
         let mut clipboard = None;
         while let Ok(event) = self.events.try_recv() {

@@ -309,6 +309,10 @@ impl RepodeckApp {
             }
             Action::OpenQuickOpen => self.palette = Some(Palette::files()),
             Action::OpenFind => {
+                if self.dock_focus(ctx).is_some() {
+                    crate::terminal::view::request_find(ctx);
+                    return;
+                }
                 if let Some(path) = self.active_file() {
                     self.buffers.get(&path).bar = Some(EditorBar::new(BarKind::Find));
                     return;
@@ -322,6 +326,60 @@ impl RepodeckApp {
                 }
                 self.focus_active_pane();
                 crate::terminal::view::request_find(ctx);
+            }
+            Action::OpenQueue(pane) => return self.open_queue(pane),
+            Action::OpenBroadcast => return self.open_broadcast(),
+            Action::SearchTerminals => return self.open_terminal_search(),
+            Action::OpenLayout { repo, index } => self.open_layout(repo, index),
+            Action::OpenSaveLayout { repo, tab } => {
+                let name = self
+                    .state
+                    .repo(repo)
+                    .and_then(|r| r.tabs.iter().find(|t| t.id == tab))
+                    .map(|t| t.title.clone());
+                self.dialog = Some(Dialog::SaveLayout { repo, tab, name: name.unwrap_or_default() });
+                return;
+            }
+            Action::SetStartupLayout { repo, name } => self.set_startup_layout(repo, name),
+            Action::StartRepo(repo) => self.start_repo(repo),
+            Action::ToggleDock => self.toggle_dock(),
+            Action::OpenBrief(pane) => {
+                let Some((_, _, found)) = self.state.find_pane(pane) else { return };
+                let seen = found.brief.clone();
+                let brief = seen.clone().unwrap_or_default();
+                let dialog = crate::ui::brief_dialog::BriefDialog { pane, brief, seen, draft: String::new() };
+                self.dialog = Some(Dialog::Brief(dialog));
+                return;
+            }
+            Action::OpenPermissions(repo) => {
+                let Some(found) = self.state.repo(repo) else { return };
+                let rules = crate::claude_permissions::read(&found.path);
+                let repo_name = found.name.clone();
+                let dialog = crate::ui::permissions_dialog::PermissionsDialog { repo, repo_name, rules };
+                self.dialog = Some(Dialog::Permissions(dialog));
+                return;
+            }
+            Action::OpenTurnChanges(pane) => {
+                self.dialog = Some(Dialog::TurnChanges(pane));
+                return;
+            }
+            Action::OpenAgentsOverview => {
+                self.dialog = Some(Dialog::AgentsOverview);
+                return;
+            }
+            Action::ResizeDock { repo, share } => self.resize_dock(repo, share),
+            Action::DockTab { repo, tab } => self.dock_tab(repo, tab),
+            Action::DockNewTerminal(repo) => self.dock_new_terminal(repo),
+            Action::ClearTerminal | Action::ScrollToPrompt(_) => {
+                let Some(session) = self.terminal_pane(ctx).and_then(|p| self.pool.get_mut(p)) else {
+                    return;
+                };
+                match action {
+                    Action::ScrollToPrompt(direction) => session.scroll_to_prompt(direction),
+                    _ => crate::terminal::view::clear(session),
+                }
+                ctx.request_repaint();
+                return;
             }
             Action::OpenGoToLine => {
                 if let Some(path) = self.active_file() {
@@ -363,7 +421,7 @@ impl RepodeckApp {
             }
             Action::OpenDiff { repo, path } => self.open_diff(repo, path),
             Action::SendToAgent { repo, text } => self.send_to_agent(repo, text),
-            Action::NewWorktreeAgent(repo) => self.create_worktree(repo, None, None, None, PaneKind::Agent),
+            Action::NewWorktreeAgent(repo) => self.create_worktree(repo, None, None, None, Some(PaneKind::Agent)),
             Action::OpenNewWorktree(repo) => {
                 self.dialog = Some(Dialog::NewWorktree { repo, branch: String::new() });
                 return;

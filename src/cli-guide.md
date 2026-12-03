@@ -36,6 +36,7 @@ task (e.g. `feat/rate-limiting`); use it for work that shouldn't touch the user'
     repodeck worktree list [folder]          # path, branch, main/worktree, open,merged (--json too)
     repodeck worktree new [folder] --branch feat/x   # new worktree with Claude; --shell for a shell
     repodeck worktree new [folder] --task "add rate limiting"  # Claude starts on the task there
+    repodeck worktree new [folder] --branch feat/x --no-tab  # no tab: for moving your own tab there
     repodeck worktree open <path>            # show that checkout (adds it to the sidebar if needed)
     repodeck worktree done <path>            # remove it and its branch once merged and clean
     repodeck worktree remove <path> [--delete-branch] [--force]
@@ -45,6 +46,15 @@ ready, so poll `worktree list` or `tabs` for it. `remove` refuses uncommitted ch
 `--force`, and `--delete-branch --force` deletes the branch even when unmerged. `done` also
 refuses a branch with commits the default branch doesn't contain (a squash-merged branch counts
 as such).
+
+Make worktrees with `repodeck worktree`, not `git worktree add` or your own worktree tool: those
+leave the checkout out of the sidebar, without a tab or its setup command.
+
+To move your own work into a worktree rather than hand it to a new agent: run
+`repodeck worktree new --branch <name> --no-tab`, wait for its path in `worktree list`, run
+`repodeck tab move <your tab id> --repo <path>` (your tab is the one `tabs` lists with
+`$REPODECK_PANE`) so the user finds you under it, then work only there: your shell still starts
+in the old checkout, so `cd <path> && …` in every command and use absolute paths for edits.
 
 ## Tabs, panes and app commands
 
@@ -64,6 +74,12 @@ shows that pane. Examples: `pane.zoom`, `pane.split_right`, `tab.reopen`, `view.
 
     repodeck send --pane <id> "yes"          # types the text and presses Return
     repodeck send --pane <id> --no-enter "partial input"
+    repodeck send --panes <id>,<id> "run the tests"  # the same text to several panes
+    repodeck queue --pane <id> "next task"   # sent when its agent finishes; at once if it is free
+    repodeck queue --pane <id> [--list | --clear]
+    repodeck layout save <name> [--pane <id>]  # keep this tab's splits and commands
+    repodeck layout open <name> [folder]       # open it as a new tab in that repo
+    repodeck layout list
     repodeck read --pane <id> --lines 80     # last 80 lines it shows, scrollback included
 
 A split's command runs once; it doesn't run again when the app restarts. The user can ⌘-click a
@@ -77,10 +93,28 @@ Text is sent as one line (newlines and tabs become spaces).
     repodeck wait --pane <id> --timeout 600  # give up after 10 minutes (default 30)
 
 `wait` prints how the turn ended: `Done`, `Your turn` (it asked something), `Approve?` (it is
-stopped on a permission prompt the user must answer) or `Error`. It exits 1 on a timeout or when
-the pane is gone. Then `read` the pane for the result. An agent you start with `split --claude`,
+stopped on a permission prompt the user must answer) or `Error`. In a git repo the next lines say
+what the turn changed: `3 files · +40 −12`, then `+added -removed path` per file. It exits 1 on a
+timeout or when the pane is gone. Then `read` the pane for the result. An agent you start with `split --claude`,
 `claude --task` or `worktree --task` is listed under you in the Agents view, and its finished
 turns are yours to read: they aren't sent to the user's inbox while you are running.
+
+## What a worker did and is meant to do
+
+    repodeck turn --pane <id> [--json]       # files its last finished turn changed, with +/- lines
+    repodeck status --pane <id>              # JSON with model, context_percent, issues, queued,
+                                             # brief and last_turn besides its status
+    repodeck brief --pane <id> --goal "Rate-limit the login API"
+    repodeck brief --pane <id> --add "Returns 429 after 5 failed tries a minute"
+    repodeck brief --pane <id> --send        # sends goal and criteria as its next prompt (queued if busy)
+    repodeck brief --check 2                 # tick criterion 2 of your own brief (--uncheck, --remove)
+    repodeck brief [--pane <id>] [--json]    # show it: goal, then "1 [x] text" per criterion
+
+A brief gives a worker its goal and acceptance criteria; the user sees its progress in the Agents
+overview. Set one before `--send`ing it to an agent you start, and when you are given one, tick
+each criterion with `repodeck brief --check <n>` as you meet it. `status` lists health `issues`
+(working with no output for 10 minutes, waiting on an answer for 5, context over 80%, a failed
+turn, an exited process, a paused queue): look there before waiting on a worker longer.
 
 ## Steer agents
 

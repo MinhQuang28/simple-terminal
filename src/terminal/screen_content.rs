@@ -1,5 +1,5 @@
 use alacritty_terminal::grid::Dimensions;
-use alacritty_terminal::index::Line;
+use alacritty_terminal::index::{Column, Line, Point};
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte::ansi::{Color, NamedColor};
@@ -68,3 +68,17 @@ fn is_visible(cell: &Cell) -> bool {
 #[cfg(test)]
 #[path = "screen_content_tests.rs"]
 mod tests;
+
+/// The text of the last `max` lines, history included, each with its line number (negative in
+/// the history), for searching outside the terminal's lock.
+pub fn text_lines(term: &Term<EventProxy>, max: usize) -> Vec<(i32, String)> {
+    let bottom = content_rows(term).max(1) as i32 - 1;
+    let top = (bottom - max as i32 + 1).max(-(term.grid().history_size() as i32));
+    let last = Column(term.columns().saturating_sub(1));
+    (top..=bottom)
+        .map(|line| {
+            (line, term.bounds_to_string(Point::new(Line(line), Column(0)), Point::new(Line(line), last)))
+        })
+        .map(|(line, text)| (line, text.trim_end().to_string()))
+        .collect()
+}

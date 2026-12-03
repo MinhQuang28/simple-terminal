@@ -3,7 +3,9 @@ use uuid::Uuid;
 
 use super::Action;
 use super::add_project_dialog::{AddProject, ProjectSource};
+use super::broadcast_dialog::BroadcastDialog;
 use super::dialog_kit::{self as kit, Tone};
+use super::queue_dialog::QueueDialog;
 use super::worktree_dialogs::{OpenWorktree, RemoveWorktree};
 
 pub enum Dialog {
@@ -52,6 +54,26 @@ pub enum Dialog {
         name: String,
         text: String,
     },
+    /// Names a tab's layout to keep it in Settings.
+    SaveLayout {
+        repo: Uuid,
+        tab: Uuid,
+        name: String,
+    },
+    /// An agent's queued prompts; drawn by `app_prompts`, which has the pane.
+    Queue(QueueDialog),
+    /// One prompt to several panes; drawn by `app_prompts`.
+    Broadcast(BroadcastDialog),
+    /// Search across every terminal's output; drawn by `app_prompts`.
+    TerminalSearch(super::terminal_search_panel::TerminalSearch),
+    /// Every agent on one sheet; drawn by `app_prompts`, which has the sessions.
+    AgentsOverview,
+    /// What the last turn of the agent in this pane changed.
+    TurnChanges(Uuid),
+    /// Agent permission rules for a repo; drawn by `app_prompts`.
+    Permissions(super::permissions_dialog::PermissionsDialog),
+    /// An agent's task brief; drawn by `app_agent_sheets`.
+    Brief(super::brief_dialog::BriefDialog),
 }
 
 pub enum DialogResult {
@@ -91,6 +113,11 @@ pub enum DialogResult {
     SetRepoSetup {
         repo: Uuid,
         command: String,
+    },
+    SaveLayout {
+        repo: Uuid,
+        tab: Uuid,
+        name: String,
     },
     Run(Action),
     SaveAllAndQuit,
@@ -168,6 +195,14 @@ pub fn show(ctx: &egui::Context, dialog: &mut Dialog) -> (bool, Option<DialogRes
             result = submitted.map(|n| DialogResult::RenameRepo(*id, n));
             close = result.is_some() || cancel;
         }
+        Dialog::SaveLayout { repo, tab, name } => {
+            let about =
+                Some("Keeps this tab's splits and what each pane runs. Open it from any repo's + menu.");
+            let (submitted, cancel) =
+                name_form(ui, "Save layout", about, "e.g. Dev server + Claude", "Save", name);
+            result = submitted.map(|name| DialogResult::SaveLayout { repo: *repo, tab: *tab, name });
+            close = result.is_some() || cancel;
+        }
         Dialog::RenameTab { repo, tab, name } => {
             let (submitted, cancel) = name_form(ui, "Rename tab", None, "", "Rename", name);
             result = submitted.map(|name| DialogResult::RenameTab { repo: *repo, tab: *tab, name });
@@ -193,6 +228,14 @@ pub fn show(ctx: &egui::Context, dialog: &mut Dialog) -> (bool, Option<DialogRes
                 .map(|_| DialogResult::SetRepoSetup { repo: *repo, command: command.trim().to_string() });
             close = result.is_some() || footer.cancel;
         }
+        // `app_prompts` draws these itself, with the panes they act on.
+        Dialog::Queue(_)
+        | Dialog::Broadcast(_)
+        | Dialog::TerminalSearch(_)
+        | Dialog::AgentsOverview
+        | Dialog::TurnChanges(_)
+        | Dialog::Permissions(_)
+        | Dialog::Brief(_) => close = true,
     });
     close |= modal.should_close();
     (close, result)

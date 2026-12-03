@@ -1,181 +1,112 @@
 use eframe::egui::{
-    Align, Align2, CornerRadius, FontId, Id, Label, Layout, Response, RichText, ScrollArea, Sense, Shape,
-    Stroke, Ui, UiBuilder, pos2, vec2,
+    Align2, CornerRadius, FontId, Id, Response, RichText, ScrollArea, Sense, Shape, Stroke, Ui, pos2, vec2,
 };
 
 use super::Action;
-use super::agent_status;
-use super::design::{self, RADIUS_ROW, TEXT_BADGE, TEXT_BODY, TEXT_CAPTION, TEXT_SECONDARY};
-use super::dialog_kit::{Tone, button};
-use super::widgets::{AGENT, accent, ago, icon_button_frame, muted, right_aligned, text_button};
-use crate::inbox::{Inbox, Notice, Source};
+use super::design::{self, RADIUS_ROW, TEXT_BADGE, TEXT_CAPTION, TEXT_SECONDARY, TEXT_TITLE};
+use super::inbox_approvals;
+use super::inbox_rows;
+use super::widgets::{AGENT, accent, icon_button_frame, muted, right_aligned, tag, text_button};
+use crate::inbox::{Inbox, Notice};
 use crate::model::AppState;
 use crate::model::now_secs;
 use crate::session_pool::SessionPool;
 
-const WIDTH: f32 = 340.0;
-const MAX_HEIGHT: f32 = 380.0;
-const ROW_HEIGHT: f32 = 44.0;
+const WIDTH: f32 = 400.0;
+const MAX_HEIGHT: f32 = 420.0;
+
+fn open_request_id() -> Id {
+    Id::unique("inbox-open-request")
+}
+
+/// Opens the notifications from the keyboard, the next time the bell is drawn.
+pub fn request_open(ctx: &eframe::egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(open_request_id(), true));
+    ctx.request_repaint();
+}
 
 /// Bell with the unread count; clicking it opens the list of notices.
 pub fn bell(ui: &mut Ui, state: &AppState, inbox: &Inbox, pool: &SessionPool, actions: &mut Vec<Action>) {
-    let approvals = pending_approvals(state, pool);
-    let response =
-        bell_icon(ui, inbox.unread() + approvals.len(), !approvals.is_empty()).on_hover_text("Notifications");
+    let approvals = inbox_approvals::pending(state, pool);
+    let hint = crate::keymap_hint::with_hint("Notifications", "inbox.open");
+    let response = bell_icon(ui, inbox.unread() + approvals.len(), !approvals.is_empty()).on_hover_text(hint);
+    if ui.data_mut(|d| d.remove_temp::<bool>(open_request_id())).is_some() {
+        eframe::egui::Popup::open_id(ui.ctx(), eframe::egui::Popup::default_response_id(&response));
+    }
     let filter = Id::unique("inbox-unread-only");
     design::popup(ui, &response, WIDTH, |ui| {
-        approvals_section(ui, &approvals, actions);
+        inbox_approvals::section(ui, &approvals, actions);
         contents(ui, inbox, filter, actions);
     });
 }
 
-/// Agents currently waiting for permission, with where they are and what they ask.
-struct Approval {
-    source: Source,
-    title: String,
-    request: String,
-}
-
-fn pending_approvals(state: &AppState, pool: &SessionPool) -> Vec<Approval> {
-    let mut out = Vec::new();
-    for repo in state.projects.iter().flat_map(|p| &p.repos) {
-        for tab in &repo.tabs {
-            for pane in &tab.panes {
-                let Some(request) = pool.get(pane.id).and_then(|s| s.approval_request()) else { continue };
-                out.push(Approval {
-                    source: Source { repo: repo.id, tab: tab.id, pane: pane.id },
-                    title: format!("{} · {}", repo.name, tab.title),
-                    request: request.to_string(),
-                });
-            }
-        }
-    }
-    out
-}
-
-/// One row per waiting agent: allow or deny without switching to its pane.
-fn approvals_section(ui: &mut Ui, approvals: &[Approval], actions: &mut Vec<Action>) {
-    if approvals.is_empty() {
-        return;
-    }
-    design::section_label(ui, "Approvals");
-    for approval in approvals {
-        let Source { repo, tab, pane } = approval.source;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            right_aligned(ui, |ui| {
-                if button(ui, "Allow", Tone::Primary).clicked() {
-                    actions.push(Action::AnswerApproval { pane, allow: true });
-                }
-                if button(ui, "Deny", Tone::Secondary).clicked() {
-                    actions.push(Action::AnswerApproval { pane, allow: false });
-                }
-                if button(ui, "Peek", Tone::Secondary).on_hover_text("See what it is asking").clicked() {
-                    actions.push(Action::Peek(pane));
-                    ui.close();
-                }
-                ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                    ui.spacing_mut().item_spacing.y = 1.0;
-                    let title =
-                        Label::new(RichText::new(&approval.title).color(muted(ui)).size(TEXT_CAPTION));
-                    if ui.add(title.truncate().selectable(false).sense(Sense::click())).clicked() {
-                        actions.push(Action::SelectTab { repo, tab });
-                        ui.close();
-                    }
-                    let request = RichText::new(&approval.request).color(AGENT).size(TEXT_SECONDARY);
-                    ui.add(Label::new(request).truncate().selectable(false));
-                });
-            });
-        });
-        ui.add_space(4.0);
-    }
-    design::divider(ui);
-}
-
 fn contents(ui: &mut Ui, inbox: &Inbox, filter: Id, actions: &mut Vec<Action>) {
     let mut unread_only = ui.data(|d| d.get_temp(filter)).unwrap_or(false);
-    // Title and filter only: the UI font may be a wide monospace one, so bulk actions sit in a
-    // footer instead of crowding this row.
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Notifications").strong().size(TEXT_BODY));
+        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.label(RichText::new("Notifications").strong().size(TEXT_TITLE));
+        if inbox.unread() > 0 {
+            tag(ui, &format!("{} new", inbox.unread()), accent(ui));
+        }
         right_aligned(ui, |ui| {
-            if ui.selectable_label(unread_only, RichText::new("Unread").size(TEXT_CAPTION)).clicked() {
-                unread_only = !unread_only;
-                ui.data_mut(|d| d.insert_temp(filter, unread_only));
+            ui.spacing_mut().item_spacing.x = 2.0;
+            // Laid out from the right: "Unread" last.
+            for (label, only) in [("Unread", true), ("All", false)] {
+                if segment(ui, label, unread_only == only).clicked() {
+                    unread_only = only;
+                    ui.data_mut(|d| d.insert_temp(filter, unread_only));
+                }
             }
         });
     });
-    design::divider(ui);
+    ui.add_space(2.0);
     let notices: Vec<&Notice> = inbox.notices().iter().rev().filter(|n| !unread_only || !n.read).collect();
     if notices.is_empty() {
-        design::empty_state(ui, if unread_only { "No unread notifications" } else { "Nothing yet" });
+        inbox_rows::empty(ui, unread_only);
+    } else {
+        let now = now_secs();
+        ScrollArea::vertical().max_height(MAX_HEIGHT).auto_shrink([false, true]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            for notice in notices {
+                if ui.push_id(notice.id, |ui| inbox_rows::notice_row(ui, notice, now)).inner.clicked() {
+                    actions.push(Action::OpenNotice(notice.id));
+                    ui.close();
+                }
+            }
+        });
+    }
+    if inbox.notices().is_empty() {
         return;
     }
-    let now = now_secs();
-    ScrollArea::vertical().max_height(MAX_HEIGHT).min_scrolled_height(MAX_HEIGHT).show(ui, |ui| {
-        ui.spacing_mut().item_spacing.y = 0.0;
-        for notice in notices {
-            if notice_row(ui, notice, now).clicked() {
-                actions.push(Action::OpenNotice(notice.id));
-                ui.close();
-            }
-        }
-    });
     design::divider(ui);
     ui.horizontal(|ui| {
-        if text_button(ui, "Mark all read", TEXT_CAPTION).clicked() {
-            actions.push(Action::MarkNoticesRead);
-        }
+        ui.add_enabled_ui(inbox.unread() > 0, |ui| {
+            if text_button(ui, "✓ Mark all read", TEXT_SECONDARY).clicked() {
+                actions.push(Action::MarkNoticesRead);
+            }
+        });
         right_aligned(ui, |ui| {
-            if text_button(ui, "Clear", TEXT_CAPTION).clicked() {
+            if text_button(ui, "Clear all", TEXT_SECONDARY).clicked() {
                 actions.push(Action::ClearNotices);
             }
         });
     });
 }
 
-fn notice_row(ui: &mut Ui, notice: &Notice, now: u64) -> Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::click());
-    if response.hovered() {
-        ui.painter().rect_filled(
-            rect,
-            CornerRadius::same(RADIUS_ROW),
-            ui.visuals().widgets.hovered.weak_bg_fill,
-        );
+/// One half of the All / Unread switch.
+fn segment(ui: &mut Ui, label: &str, selected: bool) -> Response {
+    let color = if selected { ui.visuals().strong_text_color() } else { muted(ui) };
+    let text = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(TEXT_CAPTION), color);
+    let (rect, response) = ui.allocate_exact_size(text.size() + vec2(16.0, 8.0), Sense::click());
+    if selected || response.hovered() {
+        let fill = if selected {
+            ui.visuals().widgets.inactive.weak_bg_fill
+        } else {
+            ui.visuals().widgets.hovered.weak_bg_fill
+        };
+        ui.painter().rect_filled(rect, CornerRadius::same(RADIUS_ROW), fill);
     }
-    let color = agent_status::color(ui, notice.status);
-    let dot = if notice.read { color.gamma_multiply(0.4) } else { color };
-    ui.painter().circle_filled(pos2(rect.left() + 10.0, rect.center().y), 4.0, dot);
-    let text_rect =
-        rect.shrink2(vec2(0.0, 5.0)).with_min_x(rect.left() + 22.0).with_max_x(rect.right() - 6.0);
-    let mut child = ui.new_child(UiBuilder::new().max_rect(text_rect).layout(Layout::top_down(Align::Min)));
-    child.spacing_mut().item_spacing.y = 2.0;
-    let primary = if notice.read { ui.visuals().text_color().gamma_multiply(0.75) } else { color };
-    child.horizontal(|ui| {
-        ui.add(
-            Label::new(RichText::new(ago(notice.at, now)).color(muted(ui)).size(TEXT_CAPTION))
-                .selectable(false),
-        );
-        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-            ui.add(
-                Label::new(RichText::new(&notice.label).strong().color(primary).size(TEXT_SECONDARY))
-                    .selectable(false),
-            );
-            ui.add(
-                Label::new(RichText::new(&notice.title).color(muted(ui)).size(TEXT_SECONDARY))
-                    .truncate()
-                    .selectable(false),
-            );
-        });
-    });
-    if !notice.detail.is_empty() {
-        let detail = ui.visuals().text_color().gamma_multiply(if notice.read { 0.6 } else { 0.85 });
-        child.add(
-            Label::new(RichText::new(&notice.detail).color(detail).size(TEXT_SECONDARY))
-                .truncate()
-                .selectable(false),
-        );
-    }
+    ui.painter().galley(rect.center() - text.size() / 2.0, text, color);
     response
 }
 

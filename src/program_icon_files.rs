@@ -40,7 +40,6 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("icons/flutter.svg", include_bytes!("../assets/icons/flutter.svg")),
     ("icons/fly.svg", include_bytes!("../assets/icons/fly.svg")),
     ("icons/gcloud.svg", include_bytes!("../assets/icons/gcloud.svg")),
-    ("icons/gemini.svg", include_bytes!("../assets/icons/gemini.svg")),
     ("icons/gh.svg", include_bytes!("../assets/icons/gh.svg")),
     ("icons/ghci.svg", include_bytes!("../assets/icons/ghci.svg")),
     ("icons/git.svg", include_bytes!("../assets/icons/git.svg")),

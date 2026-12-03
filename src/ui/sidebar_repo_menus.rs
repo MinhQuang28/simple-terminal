@@ -52,6 +52,36 @@ fn new_tab_menu(ui: &mut Ui, row: &RepoRow, actions: &mut Vec<Action>) {
             actions.push(Action::RunPreset { repo: repo.id, preset });
         }
     }
+    for (index, layout) in row.layouts.iter().enumerate() {
+        if index == 0 {
+            ui.separator();
+        }
+        if ui.button(format!("Layout: {}", layout.name)).clicked() {
+            actions.push(Action::OpenLayout { repo: repo.id, index });
+        }
+    }
+}
+
+/// "When opened, start ▸": the saved layout a click on the repo starts with when nothing runs.
+fn startup_menu(ui: &mut Ui, row: &RepoRow, actions: &mut Vec<Action>) {
+    let repo = row.repo;
+    let default = match row.opens {
+        PaneKind::Shell => "A terminal",
+        PaneKind::Agent => "Claude Code",
+    };
+    ui.menu_button("When opened, start", |ui| {
+        let current = repo.startup_layout.as_deref();
+        if ui.radio(current.is_none(), format!("{default} (from Settings)")).clicked() {
+            actions.push(Action::SetStartupLayout { repo: repo.id, name: None });
+            ui.close();
+        }
+        for layout in row.layouts {
+            if ui.radio(current == Some(layout.name.as_str()), format!("Layout: {}", layout.name)).clicked() {
+                actions.push(Action::SetStartupLayout { repo: repo.id, name: Some(layout.name.clone()) });
+                ui.close();
+            }
+        }
+    });
 }
 
 pub fn repo_menu(ui: &mut Ui, row: &RepoRow, actions: &mut Vec<Action>) {
@@ -84,6 +114,12 @@ pub fn repo_menu(ui: &mut Ui, row: &RepoRow, actions: &mut Vec<Action>) {
     }
     if worktree::is_worktree(&repo.path) && ui.button("Remove worktree…").clicked() {
         actions.push(Action::OpenRemoveWorktree(repo.id));
+    }
+    if !row.layouts.is_empty() {
+        startup_menu(ui, row, actions);
+    }
+    if ui.button("Agent permissions…").clicked() {
+        actions.push(Action::OpenPermissions(repo.id));
     }
     if ui.button("Reveal in Finder").clicked() {
         actions.push(Action::RevealRepo(repo.id));

@@ -20,7 +20,12 @@ pub fn show(ui: &mut Ui, ws: &mut Workspace<'_>, repo: &Repo) {
     let below = ui.available_rect_before_wrap();
     ui.painter().hline(below.x_range(), below.top(), border);
     ui.add_space(1.0);
-    editor_groups(ui, ws, repo, border);
+    match repo.dock {
+        Some(share) => {
+            super::terminal_dock::split(ui, ws, repo, share, |ui, ws| editor_groups(ui, ws, repo, border))
+        }
+        None => editor_groups(ui, ws, repo, border),
+    }
 }
 
 /// The active file, and the split one beside it. Editor commands go to whichever has focus.
@@ -75,7 +80,7 @@ fn empty(ui: &mut Ui) {
         ui.label(RichText::new("No file open").size(TEXT_TITLE).color(muted(ui)));
         ui.add_space(6.0);
         let quick_open = crate::keymap_hint::hint("palette.files");
-        let terminals = crate::keymap_hint::hint("view.terminals");
+        let terminals = crate::keymap_hint::view_hint("view.terminals");
         let mut hints = vec!["Pick a file in the sidebar".to_string()];
         if !quick_open.is_empty() {
             hints.push(format!("{quick_open} to find one by name"));

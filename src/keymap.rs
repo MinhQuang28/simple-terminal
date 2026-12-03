@@ -1,6 +1,7 @@
 //! App shortcuts by command name, with the user's overrides from `keys.json` in the data folder:
 //! `{"palette.toggle": "cmd+shift+k", "pane.zoom": ["cmd+shift+enter", "ctrl+z"], "tab.reopen": null}`.
-//! A string or a list of strings rebinds the command; `null` unbinds it. Read at startup.
+//! A string or a list of strings rebinds the command; `null` unbinds it. Read at startup, and
+//! rewritten by Settings → Keyboard (`keymap_edit`).
 
 use std::collections::HashMap;
 
@@ -27,7 +28,7 @@ pub const DEFAULTS: &[(&str, &[&str])] = &[
     ("editor.select_next", &["cmd+d"]),
     ("editor.undo_cursor", &["cmd+u"]),
     ("editor.toggle_comment", &["cmd+/"]),
-    ("editor.go_to_line", &["ctrl+g"]),
+    ("editor.go_to_line", &["ctrl+g", "cmd+l"]),
     ("editor.split", &["cmd+\\"]),
     ("editor.definition", &["f12"]),
     ("editor.command_palette", &["cmd+shift+p", "f1"]),
@@ -59,15 +60,44 @@ pub const DEFAULTS: &[(&str, &[&str])] = &[
     ("file.save", &["cmd+s"]),
     ("panel.toggle", &["cmd+b"]),
     ("search.files", &["cmd+shift+f"]),
-    ("view.terminals", &["cmd+1"]),
-    ("view.code", &["cmd+2"]),
+    ("panel.library", &[]),
+    ("search.terminals", &["cmd+alt+f"]),
+    // As VS Code toggles its terminal. Not ⌘`: macOS keeps that for cycling the app's windows and
+    // the key never arrives; ⌥` types a character or starts an accent.
+    ("view.toggle", &["ctrl+`"]),
+    ("view.dock", &["cmd+j"]),
+    ("find.open", &["cmd+f"]),
+    ("agent.queue_prompt", &["cmd+alt+enter"]),
+    ("agent.broadcast", &["cmd+shift+b"]),
+    ("agent.overview", &["cmd+shift+a"]),
+    ("inbox.open", &["cmd+shift+i"]),
+    ("agent.last_turn", &[]),
+    ("agent.permissions", &[]),
+    ("agent.brief", &[]),
+    // Terminal keys: they act on the focused terminal and give way to the editor in the Code view.
+    ("terminal.clear", &["cmd+k"]),
+    ("terminal.prompt_up", &["cmd+up"]),
+    ("terminal.prompt_down", &["cmd+down"]),
+    ("tab.select_1", &["cmd+1", "ctrl+1"]),
+    ("tab.select_2", &["cmd+2", "ctrl+2"]),
+    ("tab.select_3", &["cmd+3", "ctrl+3"]),
+    ("tab.select_4", &["cmd+4", "ctrl+4"]),
+    ("tab.select_5", &["cmd+5", "ctrl+5"]),
+    ("tab.select_6", &["cmd+6", "ctrl+6"]),
+    ("tab.select_7", &["cmd+7", "ctrl+7"]),
+    ("tab.select_8", &["cmd+8", "ctrl+8"]),
+    ("tab.select_9", &["cmd+9", "ctrl+9"]),
+    // Unbound by default: ⌘1…⌘9 pick a tab. For Settings → Keyboard, the palette and `repodeck do`.
+    ("view.terminals", &[]),
+    ("view.code", &[]),
     ("settings.open", &["cmd+,"]),
     ("font.bigger", &["cmd+=", "cmd++"]),
     ("font.smaller", &["cmd+-"]),
 ];
 
+#[derive(Clone)]
 pub struct Keymap {
-    bindings: HashMap<&'static str, Vec<KeyboardShortcut>>,
+    pub(crate) bindings: HashMap<&'static str, Vec<KeyboardShortcut>>,
 }
 
 impl Default for Keymap {
@@ -132,19 +162,26 @@ impl Keymap {
     /// when matching, so ⌘⇧D must reach a ⌘⇧D binding before a ⌘D one can take it, whatever
     /// the user rebound.
     pub fn fired(&self, ctx: &egui::Context, skip: &[&str]) -> Vec<&'static str> {
-        let mut bindings: Vec<(&'static str, &KeyboardShortcut)> = self
-            .bindings
+        // Most frames have no key press at all: nothing to match.
+        let pressed =
+            ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. })));
+        if !pressed {
+            return Vec::new();
+        }
+        // In the defaults' order, so equal bindings resolve as they always have; the stable
+        // sort below keeps it among bindings with as many modifiers.
+        let mut bindings: Vec<(&'static str, &KeyboardShortcut)> = DEFAULTS
             .iter()
-            .filter(|(command, _)| !skip.contains(command))
-            .flat_map(|(command, shortcuts)| shortcuts.iter().map(move |s| (*command, s)))
+            .map(|(command, _)| *command)
+            .filter(|command| !skip.contains(command))
+            .filter_map(|command| Some((command, self.bindings.get(command)?)))
+            .flat_map(|(command, shortcuts)| shortcuts.iter().map(move |s| (command, s)))
             .collect();
         let weight = |s: &KeyboardShortcut| {
             let m = s.modifiers;
             [m.command || m.mac_cmd, m.ctrl, m.alt, m.shift].into_iter().filter(|on| *on).count()
         };
-        // Ties keep the defaults' order, so equal bindings resolve as they always have.
-        let order = |command: &str| DEFAULTS.iter().position(|(c, _)| *c == command);
-        bindings.sort_by_key(|(command, s)| (std::cmp::Reverse(weight(s)), order(command)));
+        bindings.sort_by_key(|(_, s)| std::cmp::Reverse(weight(s)));
         let mut fired = Vec::new();
         for (command, shortcut) in bindings {
             if ctx.input_mut(|i| i.consume_shortcut(shortcut)) && !fired.contains(&command) {
@@ -193,61 +230,5 @@ fn capitalized(text: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reads_modifiers_and_key_names() {
-        let k = |m, key| Some(KeyboardShortcut::new(m, key));
-        assert_eq!(parse("cmd+shift+k"), k(Modifiers::COMMAND | Modifiers::SHIFT, Key::K));
-        assert_eq!(parse("Cmd+Alt+Left"), k(Modifiers::COMMAND | Modifiers::ALT, Key::ArrowLeft));
-        assert_eq!(parse("cmd++"), k(Modifiers::COMMAND, Key::Plus));
-        assert_eq!(parse("cmd+,"), k(Modifiers::COMMAND, Key::Comma));
-        assert_eq!(
-            parse("ctrl+cmd+shift+enter"),
-            k(Modifiers::CTRL | Modifiers::COMMAND | Modifiers::SHIFT, Key::Enter)
-        );
-        assert_eq!(parse("cmd+pageup"), k(Modifiers::COMMAND, Key::PageUp));
-        assert_eq!(parse("k"), None, "a bare key would eat typing");
-        assert_eq!(parse("hyper+k"), None);
-        assert_eq!(parse("cmd+nope"), None);
-    }
-
-    #[test]
-    fn every_default_parses() {
-        for (command, keys) in DEFAULTS {
-            for key in *keys {
-                assert!(parse(key).is_some(), "{command}: {key}");
-            }
-        }
-    }
-
-    #[test]
-    fn more_specific_bindings_win_whatever_the_check_order() {
-        let mut keymap = Keymap::default();
-        let overrides: HashMap<String, Value> = serde_json::from_str(r#"{"pane.zoom": "cmd+d"}"#).unwrap();
-        keymap.apply(&overrides);
-        let ctx = egui::Context::default();
-        let press = egui::Event::Key {
-            key: Key::D,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: Modifiers::COMMAND | Modifiers::SHIFT,
-        };
-        ctx.begin_pass(egui::RawInput { events: vec![press], ..Default::default() });
-        assert_eq!(keymap.fired(&ctx, &[]), vec!["pane.split_down"]);
-        let mut output = ctx.end_pass();
-        output.textures_delta.clear();
-    }
-
-    #[test]
-    fn overrides_rebind_and_unbind() {
-        let mut keymap = Keymap::default();
-        let overrides: HashMap<String, Value> =
-            serde_json::from_str(r#"{"tab.new": "ctrl+t", "tab.reopen": null, "bogus": "cmd+x"}"#).unwrap();
-        keymap.apply(&overrides);
-        assert_eq!(keymap.bindings["tab.new"], vec![KeyboardShortcut::new(Modifiers::CTRL, Key::T)]);
-        assert!(keymap.bindings["tab.reopen"].is_empty());
-    }
-}
+#[path = "keymap_tests.rs"]
+mod tests;

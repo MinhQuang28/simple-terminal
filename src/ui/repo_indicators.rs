@@ -23,6 +23,8 @@ pub struct RepoRow<'a> {
     pub presets: &'a [LaunchPreset],
     /// What a click starts in the repo when nothing runs in it.
     pub opens: PaneKind,
+    /// Saved tab layouts, offered in the repo's new-tab menu.
+    pub layouts: &'a [crate::layout_preset::LayoutPreset],
 }
 
 /// A repo's activity, right to left: recency, pull request, spinner, sync state, merged, attention.

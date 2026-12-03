@@ -158,11 +158,17 @@ pub fn list(app: &RepodeckApp, json: bool) -> Result<String, String> {
 pub fn status(app: &RepodeckApp, pane: Uuid) -> Result<String, String> {
     let session = app.pool.get(pane).ok_or("pane not running (open it once to start it)")?;
     let status = session.agent_status().map(|s| s.label());
-    Ok(json!({
+    let mut value = json!({
         "pane": pane, "status": status.unwrap_or_default(), "agent": status.is_some(),
         "asked": session.agent_prompt().is_some(), "approval": session.approval_request(),
-    })
-    .to_string())
+        "task": session.agent_prompt(),
+    });
+    if let (Value::Object(out), Value::Object(more)) =
+        (&mut value, crate::socket_agent_info::details(app, pane))
+    {
+        out.extend(more);
+    }
+    Ok(value.to_string())
 }
 
 /// Past Claude conversations in the repo at `path`, newest first.

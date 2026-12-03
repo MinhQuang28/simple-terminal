@@ -14,6 +14,7 @@ impl TerminalSession {
     /// where it was, as everything it still addresses moves with the cursor.
     pub fn clear_scrollback(&mut self) {
         clear(&mut self.term.lock(), self.is_agent());
+        self.forget_dev_urls();
         if let Some(shell) = &mut self.shell {
             shell.clear_marks();
         }

@@ -84,7 +84,10 @@ pub fn top_bar(
             if let Some(repo) = state.selected_repo.and_then(|id| state.repo(id)) {
                 open_in_menu::show(ui, repo, actions);
             }
-            if search_icon(ui).on_hover_text("Find in terminal (⌘F)").clicked() {
+            if search_icon(ui)
+                .on_hover_text(crate::keymap_hint::with_hint("Find in terminal", "find.open"))
+                .clicked()
+            {
                 actions.push(Action::OpenFind);
             }
         });
@@ -99,31 +102,46 @@ fn view_switch(ui: &mut Ui, repo: &Repo, actions: &mut Vec<Action>) {
     let views = [("Code", "view.code", true), ("Terminals", "view.terminals", false)];
     for (label, command, code) in views {
         let selected = repo.code_view == code;
-        let color = if selected { ui.visuals().strong_text_color() } else { muted(ui) };
-        let name = ui.painter().layout_no_wrap(label.into(), FontId::proportional(TEXT_BODY), color);
-        let keys = crate::keymap_hint::hint(command);
-        let key = ui.painter().layout_no_wrap(keys, FontId::proportional(TEXT_CAPTION), muted(ui));
-        let key_width = if key.size().x > 0.0 { key.size().x + 7.0 } else { 0.0 };
-        let size = vec2(12.0 + name.size().x + key_width + 12.0, VIEW_SWITCH_HEIGHT);
-        let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-        let visuals = &ui.visuals().widgets;
-        let radius = CornerRadius::same((VIEW_SWITCH_HEIGHT / 2.0) as u8);
-        if selected {
-            ui.painter().rect_filled(rect, radius, visuals.inactive.weak_bg_fill);
-        } else if response.hovered() {
-            ui.painter().rect_filled(rect, radius, visuals.hovered.weak_bg_fill);
-        }
-        ui.painter().rect_stroke(rect, radius, visuals.noninteractive.bg_stroke, StrokeKind::Inside);
-        focus_ring(ui, &response, RADIUS_ROW);
-        let y = rect.center().y;
-        let name_width = name.size().x;
-        ui.painter().galley(pos2(rect.left() + 12.0, y - name.size().y / 2.0), name, color);
-        let key_pos = pos2(rect.left() + 12.0 + name_width + 7.0, y - key.size().y / 2.0);
-        ui.painter().galley(key_pos, key, color);
-        if response.clicked() && !selected {
+        // The view that shows needs no key; the other one is a ⌃` away.
+        let keys = if selected { String::new() } else { crate::keymap_hint::view_hint(command) };
+        if pill(ui, label, keys, selected).clicked() && !selected {
             actions.push(Action::ShowCode(code));
         }
     }
+    // In the Code view, the terminal panel under the editor.
+    if repo.code_view {
+        let open = repo.dock.is_some();
+        let keys = crate::keymap_hint::hint("view.dock");
+        let tip = if open { "Hide the terminal panel" } else { "Show a terminal under the editor" };
+        if pill(ui, "Panel", keys, open).on_hover_text(tip).clicked() {
+            actions.push(Action::ToggleDock);
+        }
+    }
+}
+
+/// A rounded switch in the status bar: its label and key, filled while `selected`.
+fn pill(ui: &mut Ui, label: &str, keys: String, selected: bool) -> Response {
+    let color = if selected { ui.visuals().strong_text_color() } else { muted(ui) };
+    let name = ui.painter().layout_no_wrap(label.into(), FontId::proportional(TEXT_BODY), color);
+    let key = ui.painter().layout_no_wrap(keys, FontId::proportional(TEXT_CAPTION), muted(ui));
+    let key_width = if key.size().x > 0.0 { key.size().x + 7.0 } else { 0.0 };
+    let size = vec2(12.0 + name.size().x + key_width + 12.0, VIEW_SWITCH_HEIGHT);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let visuals = &ui.visuals().widgets;
+    let radius = CornerRadius::same((VIEW_SWITCH_HEIGHT / 2.0) as u8);
+    if selected {
+        ui.painter().rect_filled(rect, radius, visuals.inactive.weak_bg_fill);
+    } else if response.hovered() {
+        ui.painter().rect_filled(rect, radius, visuals.hovered.weak_bg_fill);
+    }
+    ui.painter().rect_stroke(rect, radius, visuals.noninteractive.bg_stroke, StrokeKind::Inside);
+    focus_ring(ui, &response, RADIUS_ROW);
+    let y = rect.center().y;
+    let name_width = name.size().x;
+    ui.painter().galley(pos2(rect.left() + 12.0, y - name.size().y / 2.0), name, color);
+    let key_pos = pos2(rect.left() + 12.0 + name_width + 7.0, y - key.size().y / 2.0);
+    ui.painter().galley(key_pos, key, color);
+    response
 }
 
 /// Outlined window with a divider marking the right-hand panel.

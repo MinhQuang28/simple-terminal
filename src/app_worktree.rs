@@ -15,14 +15,15 @@ impl RepodeckApp {
     /// one. The repo's Claude Code history is copied over so its conversations can be resumed
     /// there. Without a branch it makes a temporary one, renamed after Claude's first prompt.
     /// With a `task` (from the CLI) Claude starts on it in the background, leaving the view as is,
-    /// and reports to the `parent` pane that asked for it. Without one, it opens a `kind` tab.
+    /// and reports to the `parent` pane that asked for it. Without one, it opens a `kind` tab, or
+    /// none when `kind` is `None`.
     pub(crate) fn create_worktree(
         &mut self,
         repo_id: Uuid,
         branch: Option<&str>,
         task: Option<String>,
         parent: Option<Uuid>,
-        kind: PaneKind,
+        kind: Option<PaneKind>,
     ) {
         let Some(repo) = self.state.repo(repo_id) else { return };
         let (source, setup) = (repo.path.clone(), repo.setup_command.clone());
@@ -80,7 +81,9 @@ impl RepodeckApp {
                             }
                         }
                         None => {
-                            app.new_tab(id, kind, None);
+                            if let Some(kind) = kind {
+                                app.new_tab(id, kind, None);
+                            }
                         }
                     }
                     app.dirty = true;

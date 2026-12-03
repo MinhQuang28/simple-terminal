@@ -56,6 +56,22 @@ pub struct Shown {
 
 /// Draws `session` filling the available space and routes keyboard/mouse input to it. Paths in
 /// the output resolve against `cwd`.
+/// Clears `session`'s screen and history (`terminal.clear`, ⌘K) and shows its bottom.
+pub fn clear(session: &mut TerminalSession) {
+    session.clear_scrollback();
+    session.view.scroll = ScrollState::default();
+}
+
+/// Opens `session`'s find bar on `query` at its first match from `line` on.
+pub fn reveal_match(
+    session: &mut TerminalSession,
+    query: &str,
+    options: crate::find_box::FindOptions,
+    line: i32,
+) {
+    session.view.find.reveal(query, options, line);
+}
+
 /// Asks the next focused terminal pane to open its find bar.
 pub fn request_find(ctx: &egui::Context) {
     ctx.data_mut(|d| d.insert_temp(find_request_id(), true));
@@ -101,7 +117,6 @@ pub fn show(
     let focused = response.has_focus();
     let watched = focused && ui.input(|i| i.focused);
     session.set_presence(if watched { Presence::Focused } else { Presence::Visible });
-    state.find.shortcut(ui, focused);
     if focused && ui.data_mut(|d| d.remove_temp::<bool>(find_request_id())).is_some() {
         state.find.open = true;
     }
@@ -217,21 +232,6 @@ fn handle_keyboard(
         let bytes = match event {
             Event::Text(_) if std::mem::take(&mut skip_text) => None,
             Event::Text(text) => Some(text.into_bytes()),
-            Event::Key { key: egui::Key::K, pressed: true, modifiers, .. }
-                if modifiers.command && !modifiers.shift && !modifiers.alt && !modifiers.ctrl =>
-            {
-                session.clear_scrollback();
-                state.scroll = ScrollState::default();
-                None
-            }
-            Event::Key { key, pressed: true, modifiers, .. }
-                if modifiers.command
-                    && !modifiers.ctrl
-                    && matches!(key, egui::Key::ArrowUp | egui::Key::ArrowDown) =>
-            {
-                session.scroll_to_prompt(if key == egui::Key::ArrowUp { -1 } else { 1 });
-                None
-            }
             Event::Key { key, pressed: true, modifiers, .. }
                 if style.option_as_meta
                     && modifiers.alt

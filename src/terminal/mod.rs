@@ -4,6 +4,7 @@ mod box_drawing;
 mod clear;
 mod colors;
 mod decorations;
+mod dev_urls;
 mod drag_scroll;
 mod find;
 mod image_paste;
@@ -27,6 +28,6 @@ pub mod view;
 mod view_chrome;
 
 pub use render::fonts_replaced;
-pub use screen_content::{content_rows, last_text_line};
+pub use screen_content::{content_rows, last_text_line, text_lines};
 pub use session::{Launch, Presence, RepaintGate, SessionConfig, TerminalSession};
 pub use style::TerminalStyle;

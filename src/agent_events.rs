@@ -263,6 +263,12 @@ impl AgentEvents {
             other => other,
         };
     }
+
+    /// A whole prompt was sent: the agent counts as working before its hook says so, so a
+    /// prompt queued right after waits its turn instead of going out on top of this one.
+    pub fn note_prompt_sent(&mut self) {
+        self.status = AgentStatus::Working;
+    }
 }
 
 /// Summarises a `PermissionRequest` event as "tool: what", using the tool's most telling input.

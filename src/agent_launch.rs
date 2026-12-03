@@ -57,7 +57,12 @@ impl Agent {
 
 /// The first agent `command` starts, if any.
 pub fn agent_of(command: &str) -> Option<Agent> {
-    command_tokens(command).find_map(|(start, token)| Agent::of(token).filter(|_| start))
+    // `repodeck run-codex codex`, as `with_hooks` writes it, starts the agent named after the verb.
+    let mut after_verb = false;
+    command_tokens(command).find_map(|(start, token)| {
+        let named = start || std::mem::replace(&mut after_verb, token == CODEX_VERB);
+        Agent::of(token).filter(|_| named)
+    })
 }
 
 /// Whether `command` starts `agent` anywhere in its pipeline.
@@ -192,6 +197,8 @@ mod tests {
         assert!(uses("claude || opencode", Agent::OpenCode));
         assert!(!uses("echo opencode", Agent::OpenCode));
         assert_eq!(agent_of("repodeck run-codex codex resume --last || codex"), Some(Agent::Codex));
+        assert_eq!(agent_of(&with_hooks("codex")), Some(Agent::Codex));
+        assert_eq!(agent_of(&with_hooks("agy -c || agy")), Some(Agent::Antigravity));
         assert_eq!(agent_of("echo hi"), None);
     }
 

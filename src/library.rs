@@ -22,6 +22,18 @@ pub struct Skill {
     pub file: PathBuf,
     pub enabled: bool,
     pub project: bool,
+    /// The plugin it comes with, which also names it: `/plugin:skill`.
+    pub plugin: Option<String>,
+}
+
+impl Skill {
+    /// What to type to run it, e.g. "/review" or "/shop:checkout".
+    pub fn command(&self) -> String {
+        match &self.plugin {
+            Some(plugin) => format!("/{plugin}:{}", self.name),
+            None => format!("/{}", self.name),
+        }
+    }
 }
 
 /// An MCP server from a repo's `.mcp.json` or the user's `~/.claude.json`.
@@ -50,6 +62,10 @@ pub fn skills(repo: &Path) -> Vec<Skill> {
     out.extend(scan_skills(&repo.join(".claude/skills"), true));
     if let Some(home) = home() {
         out.extend(scan_skills(&home.join(".claude/skills"), false));
+        for (plugin, dir) in crate::plugin_skills::installed(&home) {
+            let skills = scan_skills(&dir, false).into_iter();
+            out.extend(skills.map(|skill| Skill { plugin: Some(plugin.clone()), ..skill }));
+        }
     }
     out
 }
@@ -67,7 +83,8 @@ fn scan_skills(dir: &Path, project: bool) -> Vec<Skill> {
                 .find(|(path, _)| path.is_file())?;
             let (name, description) = frontmatter(&file);
             let name = name.unwrap_or_else(|| e.file_name().to_string_lossy().into_owned());
-            Some(Skill { name, description: description.unwrap_or_default(), file, enabled, project })
+            let description = description.unwrap_or_default();
+            Some(Skill { name, description, file, enabled, project, plugin: None })
         })
         .collect();
     skills.sort_by_key(|s| s.name.to_lowercase());
@@ -115,6 +132,7 @@ pub fn fingerprint(repo: &Path) -> u64 {
     stamp(&repo.join(".mcp.json"));
     if let Some(home) = home {
         stamp(&home.join(".claude.json"));
+        stamp(&crate::plugin_skills::index(&home));
     }
     hasher.finish()
 }

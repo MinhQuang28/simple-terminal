@@ -162,6 +162,10 @@ fn agents_section(ui: &mut Ui, state: &AppState, pool: &SessionPool, actions: &m
                     ui.add_space(6.0);
                     menu_icon(ui, "≡", true, |ui| agents_sort_menu(ui, state.agents_sort, actions))
                         .on_hover_text("Sort agents");
+                    let overview = crate::keymap_hint::with_hint("Agents overview", "agent.overview");
+                    if glyph_button(ui, "⊞").on_hover_text(overview).clicked() {
+                        actions.push(Action::OpenAgentsOverview);
+                    }
                 });
             });
             ui.add_space(4.0);
@@ -248,6 +252,22 @@ pub fn tab_menu(ui: &mut Ui, state: &AppState, repo: Uuid, tab: Uuid, actions: &
     }
     if ui.button("Rename tab…").clicked() {
         actions.push(Action::OpenRenameTab { repo, tab });
+    }
+    let agent = pane.and_then(|p| state.find_pane(p)).is_some_and(|(_, _, p)| p.kind == PaneKind::Agent);
+    if let Some(pane) = pane.filter(|_| agent)
+        && ui.button("Queue prompts…").clicked()
+    {
+        actions.push(Action::OpenQueue(Some(pane)));
+    }
+    if let Some(pane) = pane.filter(|_| agent)
+        && ui.button("Task brief…").clicked()
+    {
+        actions.push(Action::OpenBrief(pane));
+    }
+    let terminal =
+        state.repo(repo).and_then(|r| r.tabs.iter().find(|t| t.id == tab)).is_some_and(|t| !t.is_document());
+    if terminal && ui.button("Save layout…").clicked() {
+        actions.push(Action::OpenSaveLayout { repo, tab });
     }
     let others: Vec<&Repo> = state.projects.iter().flat_map(|p| &p.repos).filter(|r| r.id != repo).collect();
     if !others.is_empty() {

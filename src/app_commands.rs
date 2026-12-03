@@ -54,15 +54,44 @@ impl RepodeckApp {
             "file.save" => vec![Action::SaveActiveFile],
             "panel.toggle" => vec![Action::ToggleSidePanel],
             "search.files" => vec![Action::OpenSearch],
+            "panel.library" => vec![Action::SetSidePanel(crate::model::SidePanel::Library)],
+            "view.toggle" => vec![Action::ShowCode(!self.code_view())],
+            "view.dock" => vec![Action::ToggleDock],
             "view.terminals" => vec![Action::ShowCode(false)],
             "view.code" => vec![Action::ShowCode(true)],
             "settings.open" => vec![Action::OpenSettings],
+            "find.open" => vec![Action::OpenFind],
+            "agent.queue_prompt" => vec![Action::OpenQueue(None)],
+            "agent.broadcast" => vec![Action::OpenBroadcast],
+            "agent.overview" => vec![Action::OpenAgentsOverview],
+            "inbox.open" => {
+                crate::ui::inbox_panel::request_open(&self.ctx);
+                Vec::new()
+            }
+            "agent.permissions" => {
+                self.state.selected_repo.map(Action::OpenPermissions).into_iter().collect()
+            }
+            "agent.brief" => {
+                let agent = |p: &uuid::Uuid| {
+                    self.state.find_pane(*p).is_some_and(|(_, _, p)| p.kind == PaneKind::Agent)
+                };
+                self.active_pane_id().filter(agent).map(Action::OpenBrief).into_iter().collect()
+            }
+            "agent.last_turn" => self.active_pane_id().map(Action::OpenTurnChanges).into_iter().collect(),
+            "search.terminals" => vec![Action::SearchTerminals],
+            "terminal.clear" => vec![Action::ClearTerminal],
+            "terminal.prompt_up" => vec![Action::ScrollToPrompt(-1)],
+            "terminal.prompt_down" => vec![Action::ScrollToPrompt(1)],
             "font.bigger" | "font.smaller" => {
                 let delta = if command == "font.bigger" { 1.0 } else { -1.0 };
                 let size = &mut self.state.settings.font_size;
                 *size = (*size + delta).clamp(8.0, 32.0);
                 self.dirty = true;
                 vec![]
+            }
+            other if other.starts_with("tab.select_") => {
+                let index: usize = other.strip_prefix("tab.select_")?.parse().ok()?;
+                self.nth_tab(index.checked_sub(1)?).into_iter().collect()
             }
             other => {
                 let (verb, side) = other.rsplit_once('_')?;
@@ -87,6 +116,13 @@ impl RepodeckApp {
             (Some(repo), Some(tab)) => Action::CloseTab { repo, tab: tab.id },
             _ => Action::CloseActivePane,
         }
+    }
+
+    /// Selects the `index`th tab of the view that shows, counted from 0.
+    fn nth_tab(&self, index: usize) -> Option<Action> {
+        let repo = self.state.repo(self.state.selected_repo?)?;
+        let tab = repo.view_tabs().nth(index)?;
+        Some(Action::SelectTab { repo: repo.id, tab: tab.id })
     }
 
     fn active_tab_move(&self, offset: i32) -> Option<Action> {

@@ -18,23 +18,32 @@ use crate::ui::Action;
 use crate::worktree::{self, BranchFate};
 
 /// A worktree of the repo at `path` on `branch` (or a name made from `task`), opening Claude
-/// there (on `task`, if given) or a shell. Made in the background.
+/// there (on `task`, if given), a shell, or with `kind` `none` no tab (for an agent that moves
+/// its own tab there). Made in the background.
 pub fn worktree_new(
     app: &mut RepodeckApp,
     path: &str,
     branch: &str,
     task: &str,
-    shell: bool,
+    kind: &str,
     from: &str,
 ) -> Result<String, String> {
+    if kind == "none" && (branch.is_empty() || !task.is_empty()) {
+        return Err("`--no-tab` needs `--branch` and takes no `--task`".into());
+    }
     let path = folder(path)?;
     let repo = app.repo_containing(&path).unwrap_or_else(|| app.add_repo_to(None, &path));
     let name = app.state.repo(repo).map(|r| r.name.clone()).unwrap_or_default();
-    let kind = if shell && task.is_empty() { PaneKind::Shell } else { PaneKind::Agent };
+    let kind = match kind {
+        "none" => None,
+        "shell" if task.is_empty() => Some(PaneKind::Shell),
+        _ => Some(PaneKind::Agent),
+    };
     let branch = Some(branch).filter(|b| !b.is_empty());
     let task = Some(task.to_string()).filter(|t| !t.is_empty());
+    let shown = if kind.is_some() { "its tab appears" } else { "`worktree list` shows it" };
     app.create_worktree(repo, branch, task, Uuid::parse_str(from).ok(), kind);
-    Ok(format!("creating a worktree of {name}; its tab appears when it's ready"))
+    Ok(format!("creating a worktree of {name}; {shown} when it's ready"))
 }
 
 /// Shows the checkout at `path`, adding it to the sidebar (under its main checkout) if needed.

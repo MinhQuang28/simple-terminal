@@ -37,25 +37,17 @@ if [[ -n "$REPODECK_SHELL_EVENTS" ]]; then
   add-zsh-hook precmd __repodeck_precmd
 fi
 # Claude Code and Codex started here get Repodeck's hooks, so the pane shows their status and
-# keeps their prompt box at the bottom as their own tabs do. Claude and Antigravity go through a
-# stand-in on the PATH rather than a function, so scripts and aliases that start them are
-# covered too.
+# keeps their prompt box at the bottom as their own tabs do. They go through a stand-in on the
+# PATH rather than a function, so scripts and aliases that start them are covered too.
 [[ -n "$REPODECK_AGENT_HOOKS" ]] && path=("${REPODECK_ZDOTDIR:h}/bin" $path)
-if [[ -n "$REPODECK_AGENT_EVENTS" && -x "$REPODECK_EXE" ]]; then
-  codex() {
-    local real
-    real=$(whence -p codex) || { print -u2 "zsh: command not found: codex"; return 127; }
-    "$REPODECK_EXE" run-codex "$real" "$@"
-  }
-fi
 "#;
 
 /// Agents the stand-in below is installed as.
-const SHIMMED: &[&str] = &["claude", "agy"];
+const SHIMMED: &[&str] = &["claude", "agy", "codex"];
 
 /// Stands in for an agent on the PATH of a pane's shell: announces an interactive start, gives
 /// the agent a cleared pane, and starts the real one with Repodeck's settings (Claude Code's
-/// hooks, Antigravity's status line).
+/// hooks, Antigravity's status line). Codex is handed to `repodeck run-codex`, which does the same.
 const AGENT_SHIM: &str = r#"#!/bin/sh
 name=$(basename "$0")
 self=$(cd "$(dirname "$0")" && pwd -P)
@@ -68,8 +60,17 @@ done
 unset IFS
 [ -n "$real" ] || { echo "$name: command not found" >&2; exit 127; }
 [ -n "$REPODECK_AGENT_HOOKS" ] || exec "$real" "$@"
-# Interactive starts are announced first, so the pane is ready before the agent draws.
-case "${1-}" in ""|-*) interactive=1 ;; *) interactive=0 ;; esac
+case "$name" in
+  codex)
+    [ -n "$REPODECK_CODEX_WRAPPED" ] || [ ! -x "$REPODECK_EXE" ] || exec "$REPODECK_EXE" run-codex "$real" "$@"
+    exec "$real" "$@" ;;
+  claude) subcommands=" agents attach auth auto-mode doctor gateway import install logs mcp plugin plugins purge respawn rm setup-token stop kill ultrareview update upgrade " ;;
+  agy) subcommands=" acp agent agents changelog help install mcp mic-serve models plugin plugins remote-control update " ;;
+esac
+# Interactive starts are announced first, so the pane is ready before the agent draws. A first
+# argument that isn't a subcommand is a prompt, which opens a session too.
+interactive=1
+case "$subcommands" in *" ${1-} "*) interactive=0 ;; esac
 for arg in "$@"; do
   case "$arg" in
     --settings) exec "$real" "$@" ;;
@@ -202,7 +203,7 @@ mod tests {
             .stdin
             .take()
             .unwrap()
-            .write_all(b"echo rc=$REPODECK_TEST_RC\nfalse\ncodex --yolo\nclaude -c\nclaude --version\nclaude mcp list\nresume\nagy -c\nagy models\nexit\n")
+            .write_all(b"echo rc=$REPODECK_TEST_RC\nfalse\ncodex --yolo\nclaude -c\nclaude --version\nclaude mcp list\nclaude fix-it\nresume\nagy -c\nagy models\nexit\n")
             .unwrap();
         let output = child.wait_with_output().unwrap();
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -224,7 +225,7 @@ mod tests {
         let announced = fs::read_to_string(root.join("agent-events.log")).unwrap_or_default();
         assert_eq!(
             announced.matches("repodeck_agent").count(),
-            3,
+            4,
             "only the interactive starts: {announced}"
         );
         assert!(announced.contains(r#"{"repodeck_agent":"agy"}"#), "{announced}");

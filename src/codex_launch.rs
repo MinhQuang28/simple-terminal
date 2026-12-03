@@ -42,7 +42,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> ! {
     }
     let flags = codex_hook_flags();
     let mut command = Command::new(&codex);
-    command.args(&flags);
+    command.args(&flags).env(WRAPPED_VAR, "1");
     match trust_state(&codex, &flags) {
         Some(state) => {
             command.arg("-c").arg(state);
@@ -55,10 +55,44 @@ pub fn run(mut args: impl Iterator<Item = String>) -> ! {
     std::process::exit(127)
 }
 
+/// Codex subcommands that don't open its interactive screen (`resume` and `fork` do).
+const SUBCOMMANDS: &[&str] = &[
+    "agents",
+    "exec",
+    "e",
+    "review",
+    "login",
+    "logout",
+    "mcp",
+    "plugin",
+    "app-server",
+    "remote-control",
+    "app",
+    "completion",
+    "update",
+    "doctor",
+    "sandbox",
+    "debug",
+    "apply",
+    "a",
+    "queue",
+    "archive",
+    "delete",
+    "migrate-rollouts",
+    "migrate-nfs-db",
+    "unarchive",
+    "cloud",
+    "exec-server",
+    "features",
+    "help",
+];
+/// Set for Codex, so the stand-in on its PATH doesn't wrap what it starts a second time.
+const WRAPPED_VAR: &str = "REPODECK_CODEX_WRAPPED";
+
 /// Whether the arguments open Codex's interactive screen, rather than a subcommand or its help.
 fn starts_session(args: &[String]) -> bool {
-    let opens = args.first().is_none_or(|first| first.starts_with('-') || first == "resume");
-    opens && !args.iter().any(|arg| matches!(arg.as_str(), "-h" | "--help" | "-V" | "--version"))
+    let subcommand = args.first().is_some_and(|first| SUBCOMMANDS.contains(&first.as_str()));
+    !subcommand && !args.iter().any(|arg| matches!(arg.as_str(), "-h" | "--help" | "-V" | "--version"))
 }
 
 fn trust_state(codex: &str, flags: &[String]) -> Option<String> {
@@ -183,6 +217,7 @@ mod tests {
         assert!(starts(""));
         assert!(starts("--model gpt-5"));
         assert!(starts("resume --last"));
+        assert!(starts("fix-the-bug"));
         assert!(!starts("exec fix-it"));
         assert!(!starts("--version"));
     }
