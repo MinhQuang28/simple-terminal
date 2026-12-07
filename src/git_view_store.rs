@@ -62,6 +62,8 @@ pub struct RepoGit {
     pub tab: GitTab,
     pub history: crate::git_view_history::History,
     pub error: Option<Explained>,
+    /// The merge dialog, while open.
+    pub merge: Option<crate::git_view_merge::MergeDialog>,
 }
 
 /// The view's tabs, as Git Plus's toolbar picks them.

@@ -15,7 +15,6 @@ use super::widgets::{icon_button_frame, muted, right_aligned, text_button, tinte
 use crate::agent_launch::Agent;
 use crate::claude_models::ModelOption;
 use crate::claude_status_line::StatusLine;
-use crate::font_catalog::SYSTEM_FONT;
 use crate::git_status::GitStatus;
 use crate::inbox::Inbox;
 use crate::model::{AppState, Repo, SidePanel};
@@ -63,17 +62,16 @@ pub fn top_bar(
         }
         right_aligned(ui, |ui| {
             ui.add_space(4.0);
-            // The sidebar and gitignored-files toggles belong to the Code view.
-            let code =
-                state.selected_repo.and_then(|id| state.repo(id)).is_some_and(|r| r.code_view && !r.git_view);
-            if code
+            // The right-hand panel's toggle, and the gitignored-files one while it lists files.
+            let repo_open = state.selected_repo.and_then(|id| state.repo(id)).is_some();
+            if repo_open
                 && side_panel_icon(ui, state.show_code_panel)
-                    .on_hover_text(crate::keymap_hint::with_hint("Toggle sidebar", "panel.toggle"))
+                    .on_hover_text(crate::keymap_hint::with_hint("Files, search and library", "panel.toggle"))
                     .clicked()
             {
                 actions.push(Action::ToggleSidePanel);
             }
-            if code {
+            if repo_open && state.show_code_panel && state.code_panel == SidePanel::Files {
                 let hint =
                     if state.show_ignored_files { "Hide gitignored files" } else { "Show gitignored files" };
                 if ignored_icon(ui, state.show_ignored_files).on_hover_text(hint).clicked() {
@@ -102,8 +100,7 @@ fn view_switch(ui: &mut Ui, repo: &Repo, actions: &mut Vec<Action>) {
     // Laid out from the right, so the last one listed comes first.
     let views = [
         ("Git", "view.git", Action::ShowGit, repo.git_view),
-        ("Code", "view.code", Action::ShowCode(true), repo.code_view && !repo.git_view),
-        ("Terminals", "view.terminals", Action::ShowCode(false), !repo.code_view && !repo.git_view),
+        ("Terminals", "view.terminals", Action::ShowTerminals, !repo.git_view),
     ];
     for (label, command, action, selected) in views {
         // The view that shows needs no key; the others are a ⌃` or ⌘⇧G away.
@@ -112,8 +109,8 @@ fn view_switch(ui: &mut Ui, repo: &Repo, actions: &mut Vec<Action>) {
             actions.push(action);
         }
     }
-    // In the Code view, the terminal panel under the editor.
-    if repo.code_view && !repo.git_view {
+    // In file tabs, the terminal panel under the editor.
+    if repo.showing_document() {
         let open = repo.dock.is_some();
         let keys = crate::keymap_hint::hint("view.dock");
         let tip = if open { "Hide the terminal panel" } else { "Show a terminal under the editor" };
@@ -210,13 +207,6 @@ pub fn status_bar(
                 ui.scope(|ui| view_switch(ui, repo, actions));
                 ui.add_space(8.0);
             }
-            let font =
-                if state.settings.font_family.is_empty() { SYSTEM_FONT } else { &state.settings.font_family };
-            let info = format!("{} · {} {}pt", state.settings.theme.name, font, state.settings.font_size);
-            let settings = crate::keymap_hint::with_hint("Settings", "settings.open");
-            if text_button(ui, &info, TEXT_CAPTION).on_hover_text(settings).clicked() {
-                actions.push(Action::OpenSettings);
-            }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 let repo = state.selected_repo.and_then(|id| state.repo(id));
                 let (Some(status), Some(repo)) = (status, repo) else { return };
@@ -241,8 +231,8 @@ pub fn status_bar(
                     let color = state.settings.theme.modified();
                     let changed = format!("● {} changed", status.changed);
                     let button = tinted_text_button(ui, &changed, TEXT_SECONDARY, color, color);
-                    if button.on_hover_text("Open Source Control").clicked() {
-                        actions.push(Action::SetSidePanel(SidePanel::Changes));
+                    if button.on_hover_text("Open the Git view").clicked() {
+                        actions.push(Action::ShowGit);
                     }
                 }
                 if let Some(model) = agent.model {

@@ -21,49 +21,16 @@ impl RepodeckApp {
             .and_then(|id| self.state.repo(id))
             .and_then(|r| self.git.status(&r.path));
 
-        // In the Code view a VS Code-style sidebar (files, search, changes, library) takes the
-        // project sidebar's place; the terminals have the project sidebar alone.
-        let code_repo = self.state.selected_repo.and_then(|id| self.state.repo(id)).filter(|r| r.code_view);
-        let left_panel = match code_repo {
-            Some(_) => self.state.show_code_panel,
-            None => true,
-        };
         let sidebar_frame =
             Frame::new().fill(window_bg).inner_margin(Margin { left: 10, right: 6, top: 0, bottom: 8 });
-        let mut handle = None;
-        match code_repo {
-            Some(repo) if self.state.show_code_panel => {
-                let panel = Panel::left("code-sidebar")
-                    .resizable(true)
-                    .show_separator_line(false)
-                    .default_size(330.0)
-                    .size_range(270.0..=900.0)
-                    .frame(sidebar_frame)
-                    .show(ui, |ui| {
-                        let sources = code_sidebar::Sources {
-                            status: status.clone(),
-                            tree: &mut self.file_tree,
-                            search: &mut self.search,
-                            library: &self.library,
-                        };
-                        code_sidebar::show(ui, &self.state, repo, sources, actions)
-                    });
-                handle = Some((panel.response.rect, "code-sidebar"));
-            }
-            Some(_) => {}
-            None => {
-                let panel = Panel::left("sidebar")
-                    .resizable(true)
-                    .show_separator_line(false)
-                    .default_size(270.0)
-                    .size_range(200.0..=600.0)
-                    .frame(sidebar_frame)
-                    .show(ui, |ui| {
-                        sidebar::show(ui, &self.state, &self.git, &self.prs, &self.pool, &self.drag, actions)
-                    });
-                handle = Some((panel.response.rect, "sidebar"));
-            }
-        }
+        let panel = Panel::left("sidebar")
+            .resizable(true)
+            .show_separator_line(false)
+            .default_size(270.0)
+            .size_range(200.0..=600.0)
+            .frame(sidebar_frame)
+            .show(ui, |ui| sidebar::show(ui, &self.state, &self.git, &self.prs, &self.pool, &self.drag, actions));
+        let mut handles = vec![(panel.response.rect.right(), panel.response.rect, "sidebar")];
         let agent_status = self.active_status_line();
         let models = self.usage.models();
         // Codex and Antigravity have limits of their own, shown while their pane is the active one.
@@ -77,14 +44,12 @@ impl RepodeckApp {
             context: agent_status.as_ref().and_then(|s| s.context_percent),
             models: &models,
         };
-        // With no sidebar on the left, the top bar starts past the traffic lights.
-        let top_left = if left_panel { 6 } else { 80 };
 
         Panel::top("topbar")
             .exact_size(44.0)
             .show_separator_line(false)
             .frame(Frame::new().fill(window_bg).inner_margin(Margin {
-                left: top_left,
+                left: 6,
                 right: 6,
                 top: 0,
                 bottom: 0,
@@ -103,6 +68,27 @@ impl RepodeckApp {
                 chrome::top_bar(ui, &self.state, status.as_deref(), &self.inbox, &self.pool, usage, actions)
             });
 
+        // Files, search and the library, on the right in every view under the top bar; ⌘B toggles
+        // them.
+        let selected = self.state.selected_repo.and_then(|id| self.state.repo(id));
+        if let Some(repo) = selected.filter(|_| self.state.show_code_panel) {
+            let frame = Frame::new().fill(window_bg).inner_margin(Margin { left: 6, right: 6, top: 0, bottom: 8 });
+            let panel = Panel::right("code-sidebar")
+                .resizable(true)
+                .show_separator_line(false)
+                .default_size(330.0)
+                .size_range(270.0..=900.0)
+                .frame(frame)
+                .show(ui, |ui| {
+                    let sources = code_sidebar::Sources {
+                        tree: &mut self.file_tree,
+                        search: &mut self.search,
+                        library: &self.library,
+                    };
+                    code_sidebar::show(ui, &self.state, repo, sources, actions)
+                });
+            handles.push((panel.response.rect.left(), panel.response.rect, "code-sidebar"));
+        }
         Panel::bottom("statusbar")
             .exact_size(28.0)
             .show_separator_line(false)
@@ -131,8 +117,8 @@ impl RepodeckApp {
                 workspace::show(ui, &mut ws);
             });
         });
-        if let Some((rect, name)) = handle {
-            resize_handle(ui, rect, name, window_bg);
+        for (edge, rect, name) in handles {
+            resize_handle(ui, edge, rect, name, window_bg);
         }
     }
 
@@ -151,12 +137,11 @@ impl RepodeckApp {
     }
 }
 
-/// Lets the right edge of the side panel `name`, filled with `fill`, be dragged from either side
-/// of it, with only the cursor to show for it. Call it after the panels beside it: egui's own
+/// Lets the inner edge `x` of the side panel `name`, filled with `fill`, be dragged from either
+/// side of it, with only the cursor to show for it. Call it after the panels beside it: egui's own
 /// handle sits under them, so their content took every drag that started past the edge.
-fn resize_handle(ui: &egui::Ui, panel: egui::Rect, name: &str, fill: egui::Color32) {
+fn resize_handle(ui: &egui::Ui, x: f32, panel: egui::Rect, name: &str, fill: egui::Color32) {
     let radius = ui.style().interaction.resize_grab_radius_side;
-    let x = panel.right();
     let rect = egui::Rect::from_x_y_ranges(x - radius..=x + radius, panel.y_range());
     // The id egui's `Panel` gives its resize handle, which is what it reads the drag from.
     let id = ui.scope_id().with(name).with("__resize");
@@ -169,7 +154,11 @@ fn resize_handle(ui: &egui::Ui, panel: egui::Rect, name: &str, fill: egui::Color
     // The edge stays plain: paint over the line egui draws just inside it.
     let widgets = &ui.visuals().widgets;
     let width = widgets.hovered.fg_stroke.width.max(widgets.active.fg_stroke.width) + 1.0;
-    ui.painter().rect_filled(panel.with_min_x(x - width), 0.0, fill);
+    let line = match x >= panel.right() {
+        true => panel.with_min_x(x - width),
+        false => panel.with_max_x(x + width),
+    };
+    ui.painter().rect_filled(line, 0.0, fill);
 }
 
 #[cfg(test)]

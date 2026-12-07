@@ -5,7 +5,7 @@ use crate::editor::EditorCommand;
 use crate::ui::Action;
 use crate::ui::palette::Palette;
 
-/// Global commands whose keys the Code view uses for its editor (⌘D, ⌘⌥↑, ⌘⇧P, ⌘↑…); ⌘W and
+/// Global commands whose keys a file tab uses for its editor (⌘D, ⌘⌥↑, ⌘⇧P, ⌘↑…); ⌘W and
 /// the rest still work there.
 pub(crate) const CODE_TAKES: &[&str] =
     &["pane.split_", "pane.focus_", "pane.swap_", "palette.prompts", "terminal."];
@@ -22,11 +22,11 @@ impl RepodeckApp {
 
         // ⌘K without Shift clears the focused terminal (handled by the pane).
         let keys = crate::keymap_hint::active();
-        // The Code view's terminal panel takes the terminals' keys while one of its panes has focus.
+        // The terminal panel under an editor takes the terminals' keys while one of its panes has focus.
         let code = self.code_view() && self.dock_focus(ctx).is_none();
         // The Git view has no panes for the pane keys either.
         let no_panes = code || self.git_view();
-        // The Code view's editor keys go first, so ⌘⇧K deletes a line and ⌘D selects the next match
+        // A file tab's editor keys go first, so ⌘⇧K deletes a line and ⌘D selects the next match
         // there instead of opening the palette or splitting a pane.
         if code {
             self.code_shortcuts(ctx, actions);
@@ -37,7 +37,7 @@ impl RepodeckApp {
         if self.palette.is_some() {
             return;
         }
-        // Pane keys have no panes to act on in the Code view, and editor keys none in the terminals.
+        // Pane keys have no panes to act on in a file tab, and editor keys none in the terminals.
         let skip: Vec<&str> = crate::keymap::DEFAULTS
             .iter()
             .map(|(command, _)| *command)
@@ -53,7 +53,7 @@ impl RepodeckApp {
         }
     }
 
-    /// The Code view's keys: editor commands for the editor, and the view's own: format, split,
+    /// A file tab's keys: editor commands for the editor, and the view's own: format, split,
     /// go to line, the command palette.
     fn code_shortcuts(&mut self, ctx: &egui::Context, actions: &mut Vec<Action>) {
         let keys = crate::keymap_hint::active();

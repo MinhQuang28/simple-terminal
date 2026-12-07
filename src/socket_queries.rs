@@ -79,7 +79,7 @@ pub fn projects(app: &RepodeckApp, json: bool) -> Result<String, String> {
             ));
             repos.push(json!({
                 "name": repo.name, "path": repo.path, "worktree_of": name_of(repo.worktree_of),
-                "tabs": repo.tabs.len(), "selected": selected, "code_view": repo.code_view,
+                "tabs": repo.tabs.len(), "selected": selected, "code_view": repo.showing_document(),
             }));
         }
         out.push(json!({ "name": project.name, "repos": repos }));

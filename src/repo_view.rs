@@ -1,49 +1,48 @@
-//! A repo shows one of two views: Terminals (shells and agents) or Code (files and diffs). Each
-//! keeps its own active tab, so switching views never mixes an editor in with the terminals.
-//! The Git view has no tabs: it covers the current view, which comes back when it closes.
-//! Invariant: `active_tab`, when set, is a tab of the view showing; `parked_tab` one of the other.
+//! A repo's tabs: terminals, agents, files and diffs side by side in one strip. The Git view has
+//! no tabs: it covers the tabs, which come back when it closes or a tab is picked.
+//! Invariant: `active_tab`, when set, is one of the repo's tabs; `parked_tab` a terminal tab, the
+//! one the panel under an editor shows.
 
 use uuid::Uuid;
 
 use crate::model::{Repo, Tab};
 
 impl Repo {
-    /// Tabs of the view showing, in order.
-    pub fn view_tabs(&self) -> impl Iterator<Item = &Tab> {
-        self.tabs.iter().filter(move |t| t.is_document() == self.code_view)
-    }
-
-    /// Switches to the Code view, or back to the terminals, restoring that view's tab.
-    pub fn show_code(&mut self, code: bool) {
+    /// Closes the Git view, keeping a tab active when there is one.
+    pub fn show_terminals(&mut self) {
         self.git_view = false;
-        if self.code_view != code {
-            std::mem::swap(&mut self.active_tab, &mut self.parked_tab);
-            self.code_view = code;
-        }
         // The remembered tab may have closed or moved to another repo meanwhile.
-        if !self.active_tab.is_some_and(|id| self.view_tabs().any(|t| t.id == id)) {
-            self.active_tab = self.view_tabs().last().map(|t| t.id);
+        if !self.active_tab.is_some_and(|id| self.tabs.iter().any(|t| t.id == id)) {
+            self.active_tab = self.tabs.last().map(|t| t.id);
         }
     }
 
-    /// Shows `tab`, switching to the view it belongs to.
+    /// Shows `tab`, closing the Git view.
     pub fn activate(&mut self, tab: Uuid) {
-        let Some(doc) = self.tabs.iter().find(|t| t.id == tab).map(Tab::is_document) else { return };
-        self.show_code(doc);
-        self.active_tab = Some(tab);
+        if self.tabs.iter().any(|t| t.id == tab) {
+            self.git_view = false;
+            self.active_tab = Some(tab);
+        }
     }
 
-    /// Removes the tab, activating its neighbour in the same view; returns it so it can be reopened.
+    /// Whether a file or diff tab shows, so the editor's keys and the panel under it apply.
+    pub fn showing_document(&self) -> bool {
+        !self.git_view && self.active().is_some_and(Tab::is_document)
+    }
+
+    pub fn active(&self) -> Option<&Tab> {
+        self.active_tab.and_then(|id| self.tabs.iter().find(|t| t.id == id))
+    }
+
+    /// Removes the tab, activating its neighbour; returns it so it can be reopened.
     pub fn remove_tab(&mut self, tab: Uuid) -> Option<Tab> {
         let index = self.tabs.iter().position(|t| t.id == tab)?;
-        let doc = self.tabs[index].is_document();
-        let siblings: Vec<Uuid> = self.tabs.iter().filter(|t| t.is_document() == doc).map(|t| t.id).collect();
-        let at = siblings.iter().position(|id| *id == tab)?;
-        let next = siblings.get(at + 1).or_else(|| siblings.get(at.checked_sub(1)?)).copied();
-        for slot in [&mut self.active_tab, &mut self.parked_tab] {
-            if *slot == Some(tab) {
-                *slot = next;
-            }
+        let next = self.tabs.get(index + 1).or_else(|| self.tabs.get(index.checked_sub(1)?)).map(|t| t.id);
+        if self.active_tab == Some(tab) {
+            self.active_tab = next;
+        }
+        if self.parked_tab == Some(tab) {
+            self.parked_tab = None;
         }
         if self.split_tab == Some(tab) {
             self.split_tab = None;
@@ -51,41 +50,26 @@ impl Repo {
         Some(self.tabs.remove(index))
     }
 
-    /// The tab `offset` places from the active one within the view, wrapping around.
+    /// The tab `offset` places from the active one, wrapping around.
     pub fn adjacent_tab(&self, offset: i32) -> Option<Uuid> {
-        let ids: Vec<Uuid> = self.view_tabs().map(|t| t.id).collect();
-        let index = ids.iter().position(|id| Some(*id) == self.active_tab)?;
-        Some(ids[(index as i32 + offset).rem_euclid(ids.len() as i32) as usize])
+        let index = self.tabs.iter().position(|t| Some(t.id) == self.active_tab)?;
+        Some(self.tabs[(index as i32 + offset).rem_euclid(self.tabs.len() as i32) as usize].id)
     }
 
-    /// Moves `tab` to position `to` among the view's tabs; other views' tabs keep their places.
+    /// Moves `tab` to position `to` in the strip.
     pub fn move_in_view(&mut self, tab: Uuid, to: usize) {
-        let ids: Vec<Uuid> = self.view_tabs().map(|t| t.id).collect();
-        let (Some(from), Some(&target)) =
-            (ids.iter().position(|id| *id == tab), ids.get(to.min(ids.len().saturating_sub(1))))
-        else {
-            return;
-        };
-        if target == tab {
-            return;
-        }
-        let Some(index) = self.tabs.iter().position(|t| t.id == tab) else { return };
-        let moved = self.tabs.remove(index);
-        let Some(at) = self.tabs.iter().position(|t| t.id == target) else { return };
-        // Moving right lands after the tab it passed, moving left before it.
-        self.tabs.insert(if to > from { at + 1 } else { at }, moved);
+        let Some(from) = self.tabs.iter().position(|t| t.id == tab) else { return };
+        let moved = self.tabs.remove(from);
+        self.tabs.insert(to.min(self.tabs.len()), moved);
     }
 
-    /// Repairs state saved before the views existed, where a file tab could be active among
-    /// terminals, and remembered tabs that no longer exist.
+    /// Forgets remembered tabs that no longer exist, or that the panel can't show.
     pub fn normalize_view(&mut self) {
-        let kind = |id: Option<Uuid>| self.tabs.iter().find(|t| Some(t.id) == id).map(Tab::is_document);
-        if let Some(doc) = kind(self.active_tab) {
-            self.code_view = doc;
-        } else {
+        if !self.active_tab.is_some_and(|id| self.tabs.iter().any(|t| t.id == id)) {
             self.active_tab = None;
         }
-        if kind(self.parked_tab) != Some(!self.code_view) {
+        let terminal = |id: Uuid| self.tabs.iter().any(|t| t.id == id && !t.is_document());
+        if !self.parked_tab.is_some_and(terminal) {
             self.parked_tab = None;
         }
     }
@@ -113,61 +97,58 @@ mod tests {
     }
 
     #[test]
-    fn each_view_keeps_its_own_tab() {
-        let (mut repo, [shell, a, agent, b]) = repo();
-        assert_eq!(repo.view_tabs().map(|t| t.id).collect::<Vec<_>>(), [shell, agent]);
+    fn files_and_terminals_share_one_strip() {
+        let (mut repo, [shell, a, _, b]) = repo();
+        assert!(!repo.showing_document());
+        repo.activate(a);
+        assert!(repo.showing_document());
+        assert_eq!(repo.adjacent_tab(-1), Some(shell));
         repo.activate(b);
-        assert!(repo.code_view);
-        assert_eq!(repo.view_tabs().map(|t| t.id).collect::<Vec<_>>(), [a, b]);
-        repo.show_code(false);
-        assert_eq!(repo.active_tab, Some(shell));
-        repo.show_code(true);
-        assert_eq!(repo.active_tab, Some(b));
-        assert_eq!(repo.adjacent_tab(1), Some(a), "wraps within the view");
+        assert_eq!(repo.adjacent_tab(1), Some(shell), "wraps around");
     }
 
     #[test]
-    fn git_view_covers_the_current_view_until_a_tab_shows() {
+    fn git_view_covers_the_tabs_until_a_tab_shows() {
         let (mut repo, [shell, _, _, b]) = repo();
         repo.git_view = true;
-        repo.show_code(false);
+        assert!(!repo.showing_document());
+        repo.show_terminals();
         assert!(!repo.git_view);
-        assert_eq!(repo.active_tab, Some(shell), "the terminals keep their tab");
+        assert_eq!(repo.active_tab, Some(shell));
         repo.git_view = true;
         repo.activate(b);
-        assert!(!repo.git_view && repo.code_view);
+        assert!(!repo.git_view && repo.showing_document());
     }
 
     #[test]
-    fn closing_a_file_activates_a_file() {
-        let (mut repo, [shell, a, _, b]) = repo();
+    fn closing_a_tab_activates_its_neighbour() {
+        let (mut repo, [shell, a, agent, b]) = repo();
         repo.activate(a);
+        repo.parked_tab = Some(shell);
         repo.remove_tab(a);
-        assert_eq!(repo.active_tab, Some(b));
+        assert_eq!(repo.active_tab, Some(agent));
+        repo.remove_tab(shell);
+        assert_eq!(repo.parked_tab, None);
+        repo.activate(b);
         repo.remove_tab(b);
-        assert_eq!(repo.active_tab, None, "no terminal takes the Code view's place");
-        assert!(repo.code_view);
-        repo.show_code(false);
-        assert_eq!(repo.active_tab, Some(shell));
+        assert_eq!(repo.active_tab, Some(agent));
     }
 
     #[test]
-    fn moves_among_the_view_only() {
+    fn moves_within_the_strip() {
         let (mut repo, [shell, a, agent, b]) = repo();
         repo.move_in_view(agent, 0);
         assert_eq!(repo.tabs.iter().map(|t| t.id).collect::<Vec<_>>(), [agent, shell, a, b]);
-        repo.code_view = true;
-        repo.move_in_view(a, 1);
+        repo.move_in_view(a, 3);
         assert_eq!(repo.tabs.iter().map(|t| t.id).collect::<Vec<_>>(), [agent, shell, b, a]);
     }
 
     #[test]
-    fn normalizes_a_file_tab_active_among_terminals() {
+    fn normalizes_remembered_tabs() {
         let (mut repo, [_, a, ..]) = repo();
-        repo.active_tab = Some(a);
-        repo.parked_tab = Some(Uuid::new_v4());
+        repo.active_tab = Some(Uuid::new_v4());
+        repo.parked_tab = Some(a);
         repo.normalize_view();
-        assert!(repo.code_view);
-        assert_eq!(repo.parked_tab, None);
+        assert_eq!((repo.active_tab, repo.parked_tab), (None, None));
     }
 }

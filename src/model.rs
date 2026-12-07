@@ -161,12 +161,13 @@ impl Default for Settings {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SidePanel {
-    /// The folder tree.
+    /// The folder tree. Old state may name the Source Control panel, which is the Git view now.
     #[default]
+    #[serde(alias = "Changes")]
     Files,
     /// Search across the repo's files.
     Search,
-    Changes,
+    /// Skills, prompts and MCP servers.
     Library,
 }
 
@@ -186,9 +187,9 @@ pub struct AppState {
     pub projects: Vec<Project>,
     pub selected_repo: Option<Uuid>,
     pub settings: Settings,
-    /// What the Code view's sidebar shows, which takes the project sidebar's place there.
+    /// What the right-hand panel shows.
     pub code_panel: SidePanel,
-    /// Shows the Code view's sidebar; ⌘B there toggles it.
+    /// Shows the right-hand panel (files, search, library); ⌘B toggles it.
     pub show_code_panel: bool,
     /// List gitignored files in the Files panel too, muted.
     pub show_ignored_files: bool,
@@ -238,16 +239,13 @@ pub struct Repo {
     /// Shell command run in the first terminal of each new worktree, e.g. `npm install`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub setup_command: String,
-    /// Shows the Code view (file and diff tabs) instead of the terminals; see `repo_view`.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub code_view: bool,
-    /// Shows the Git view (status, staging, commit) over whichever of the other two is current.
+    /// Shows the Git view (status, staging, commit) over the tabs; see `repo_view`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub git_view: bool,
-    /// Active tab of the view that isn't showing, brought back when switching to it.
+    /// The terminal tab the panel under an editor shows (⌘J).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parked_tab: Option<Uuid>,
-    /// Height of the terminal panel under the Code view's editor, as a share of the card, while
+    /// Height of the terminal panel under a file tab's editor, as a share of the card, while
     /// it is open (⌘J); it shows the terminals' active tab (`parked_tab`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dock: Option<f32>,
@@ -366,7 +364,6 @@ impl Repo {
             active_tab: None,
             tabs_collapsed: false,
             setup_command: String::new(),
-            code_view: false,
             git_view: false,
             parked_tab: None,
             split_tab: None,

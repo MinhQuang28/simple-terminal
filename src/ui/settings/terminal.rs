@@ -54,7 +54,7 @@ pub fn show(ui: &mut Ui, settings: &mut Settings) {
         );
         card.row(
             "Open ⌘-clicked files with",
-            "Also ⌘⏎ in the Code view. A shell command using {path}, {line} and {col}; empty uses VS Code when installed, otherwise the built-in editor.",
+            "Also ⌘⏎ in a file tab. A shell command using {path}, {line} and {col}; empty uses VS Code when installed, otherwise the built-in editor.",
             |ui| {
                 ui.add(
                     TextEdit::singleline(&mut settings.external_editor)

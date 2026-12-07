@@ -3,6 +3,7 @@
 //! backup, and committing. Everything runs the `git` CLI, so hooks, config and credential
 //! helpers behave as in a terminal. Blocking: call from a background thread.
 
+pub mod branches;
 pub mod commit;
 pub mod commit_actions;
 pub mod conflict;
@@ -20,6 +21,8 @@ mod tests;
 mod tests_conflict;
 #[cfg(test)]
 mod tests_history;
+#[cfg(test)]
+mod tests_merge;
 
 use std::io::Write;
 use std::path::Path;

@@ -67,7 +67,7 @@ in the old checkout, so `cd <path> && …` in every command and use absolute pat
     repodeck commands                        # every command `do` takes
 
 `do` acts on the selected repo and its active tab, like a key press; with `--pane` it first
-shows that pane. Examples: `pane.zoom`, `pane.split_right`, `tab.reopen`, `view.code`,
+shows that pane. Examples: `pane.zoom`, `pane.split_right`, `tab.reopen`, `view.git`,
 `attention.next`, `tab.new_agent_worktree`.
 
 ## Talk to a pane
@@ -127,11 +127,11 @@ turn, an exited process, a paused queue): look there before waiting on a worker 
 --task`); the user answers everything else. Check `status` first: its `approval` field says
 what the agent asks for.
 
-## Code view
+## Files
 
-    repodeck code open <file>[:line[:col]]   # in the repo's Code view (or the user's editor)
+    repodeck code open <file>[:line[:col]]   # as a tab beside the terminals (or the user's editor)
     repodeck code diff <file>                # its diff against HEAD in a tab
-    repodeck code diff [folder]              # the repo's list of changes
+    repodeck code diff [folder]              # opens the Git view
 
 ## See the window
 

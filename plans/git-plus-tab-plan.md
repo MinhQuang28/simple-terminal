@@ -119,6 +119,8 @@ History: tìm kiếm (`author:`, `path:`, SHA), All / Graph, phân trang 200, fi
 header commit + diff, menu commit (copy, branch/tag, checkout, revert, cherry-pick, reset soft/mixed/hard).
 Default commit message: Settings → Git (summary + description), tự điền sau mỗi commit, "Use Default Message"
 trong menu tag, Amend lấy message cũ khi message vẫn là mặc định.
+Branch: nút branch lớn trên toolbar (lọc / tạo / chuyển, remote → track, menu merge/rebase), dialog "Merge into …"
+(merge commit / squash / rebase, xem trước conflict bằng `merge-tree`).
 Chưa có: Stashes, Compare with branch, chọn nhiều commit (diff gộp), split diff.
 
 ## Phase 5 — sau (chưa làm)
@@ -160,3 +162,9 @@ P1 (0.5 ngày) → P2 (1–1.5 ngày) → P3 (2–3 ngày) → P4 (2 ngày). M�
 2. Stage theo **hunk/dòng nằm trong MVP** (Phase 2 `patch.rs` + Phase 3 `diff_pane.rs`).
 3. **Git Plus (Swift) vẫn duy trì song song.** Hai codebase không dùng chung code được, nên cần giữ hành vi
    giống nhau: khi sửa lỗi git ở một bên thì kiểm tra bên kia; test chuyển sang bám theo test Git Plus.
+
+## Gộp view (2026-12-07)
+
+Bỏ view Code: file/diff mở thành tab chung dải với terminal (`Repo::showing_document()`), chỉ còn Terminals | Git.
+Explorer / Search / Library thành panel bên phải, ⌘B bật/tắt ở mọi view; sidebar Projects luôn ở bên trái.
+Bỏ icon Source Control khỏi activity bar và nhãn theme/font ở status bar.

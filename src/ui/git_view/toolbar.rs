@@ -1,5 +1,6 @@
-//! Git Plus's toolbar over the panels: the view picker (Changes, History) and the sync button, which says what to do next (Pull 2, Push 1, Publish, Fetch) and
-//! keeps the other ways to sync in its menu.
+//! Git Plus's toolbar over the panels: the view picker (Changes, History), the branch button,
+//! and the sync button, which says what to do next (Pull 2, Push 1, Publish, Fetch) and keeps the
+//! other ways to sync in its menu.
 
 use eframe::egui::{
     Align2, CornerRadius, FontId, Popup, Rect, Response, Sense, Stroke, StrokeKind, Ui, vec2,
@@ -10,32 +11,26 @@ use super::icons::{self, Icon};
 use crate::git_plus::ops::GitOp;
 use crate::git_status::GitStatus;
 use crate::git_sync::Sync;
-use crate::git_view_store::GitTab;
+use crate::git_view_store::{GitTab, RepoGit};
 use crate::model::Repo;
 use crate::ui::Action;
 use crate::ui::design::TEXT_BODY;
 
 pub const HEIGHT: f32 = 30.0;
 
-pub(super) fn show(
-    ui: &mut Ui,
-    repo: &Repo,
-    status: &GitStatus,
-    busy: Option<&str>,
-    tab: &mut GitTab,
-    actions: &mut Vec<Action>,
-) {
+pub(super) fn show(ui: &mut Ui, repo: &Repo, status: &GitStatus, state: &mut RepoGit, actions: &mut Vec<Action>) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        let mut index = *tab as usize;
+        let mut index = state.tab as usize;
         segmented(ui, &["Changes", "History"], &mut index);
-        *tab = if index == 1 { GitTab::History } else { GitTab::Changes };
-        sync_button(ui, repo, status, busy, actions);
+        state.tab = if index == 1 { GitTab::History } else { GitTab::Changes };
+        super::branch_button::show(ui, repo, &status.branch, &mut state.merge, actions);
+        sync_button(ui, repo, status, state.busy.as_deref(), actions);
     });
 }
 
 /// A capsule of choices with the current one filled, like a segmented `Picker`.
-fn segmented(ui: &mut Ui, items: &[&str], current: &mut usize) {
+pub(super) fn segmented(ui: &mut Ui, items: &[&str], current: &mut usize) {
     let font = FontId::proportional(TEXT_BODY);
     let widths: Vec<f32> = items
         .iter()
@@ -70,7 +65,7 @@ fn segmented(ui: &mut Ui, items: &[&str], current: &mut usize) {
     }
 }
 
-fn capsule(ui: &Ui, rect: Rect) {
+pub(super) fn capsule(ui: &Ui, rect: Rect) {
     let radius = CornerRadius::same((rect.height() / 2.0) as u8);
     ui.painter().rect(
         rect,

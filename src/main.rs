@@ -64,6 +64,7 @@ mod git_branch;
 mod git_commit;
 mod git_plus;
 mod git_view_history;
+mod git_view_merge;
 mod git_view_store;
 mod git_ignore;
 mod git_status;

@@ -257,11 +257,7 @@ impl RepodeckApp {
             Action::OpenFolderTab(path) => {
                 self.open_folder(FolderRequest { path, kind: PaneKind::Shell });
             }
-            // Only the Code view has a sidebar to fold; the terminals keep the project sidebar.
-            Action::ToggleSidePanel if self.code_view() => {
-                self.state.show_code_panel = !self.state.show_code_panel;
-            }
-            Action::ToggleSidePanel => return,
+            Action::ToggleSidePanel => self.state.show_code_panel = !self.state.show_code_panel,
             Action::GoToDefinition { repo, word, peek } => {
                 self.go_to_definition(repo, word, peek);
                 return;
@@ -277,15 +273,13 @@ impl RepodeckApp {
             }
             Action::ToggleSplitEditor => self.toggle_split_editor(),
             Action::OpenSearch => {
-                let Some(repo) = self.selected_repo_mut() else { return };
-                repo.show_code(true);
                 self.state.code_panel = SidePanel::Search;
                 self.state.show_code_panel = true;
                 self.search.focus = true;
             }
-            Action::ShowCode(code) => {
+            Action::ShowTerminals => {
                 let Some(repo) = self.selected_repo_mut() else { return };
-                repo.show_code(code);
+                repo.show_terminals();
                 self.focus_active_pane();
             }
             Action::ShowGit => {
@@ -382,10 +376,7 @@ impl RepodeckApp {
                 }
                 return;
             }
-            // The changes and library live in the Code view's sidebar, so asking for them goes there.
             Action::SetSidePanel(panel) => {
-                let Some(repo) = self.selected_repo_mut() else { return };
-                repo.show_code(true);
                 (self.state.code_panel, self.state.show_code_panel) = (panel, true);
             }
             Action::SetAgentsSort(sort) => self.state.agents_sort = sort,
@@ -615,9 +606,9 @@ impl RepodeckApp {
         }
     }
 
-    /// Whether the selected repo shows its Code view.
+    /// Whether the selected repo shows a file or diff tab, whose editor takes the editor keys.
     pub(crate) fn code_view(&self) -> bool {
-        self.state.selected_repo.and_then(|id| self.state.repo(id)).is_some_and(|r| r.code_view && !r.git_view)
+        self.state.selected_repo.and_then(|id| self.state.repo(id)).is_some_and(|r| r.showing_document())
     }
 
     /// Whether the selected repo shows its Git view, which has no panes or editor.

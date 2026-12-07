@@ -1,6 +1,6 @@
 //! The CLI verbs for driving the app beyond panes: queries (`projects`, `tabs`, `status`,
 //! `sessions`, `inbox`), app commands by name (`do`, `commands`), tabs, worktrees, agents, the
-//! Code view and projects. Each becomes one tab-separated socket command.
+//! files and projects. Each becomes one tab-separated socket command.
 
 use std::path::Path;
 

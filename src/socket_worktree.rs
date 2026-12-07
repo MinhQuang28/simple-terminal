@@ -62,7 +62,7 @@ pub fn worktree_open(app: &mut RepodeckApp, path: &str) -> Result<String, String
     let from = from.unwrap_or_else(|| app.add_repo_to(None, &path));
     app.open_worktree(from, &path);
     // After selecting it: the view is the selected repo's.
-    apply(app, [Action::ShowCode(false)]);
+    apply(app, [Action::ShowTerminals]);
     let repo = app.state.selected_repo.ok_or("worktree not opened")?;
     if app.state.repo(repo).is_some_and(|r| r.tabs.is_empty()) {
         app.new_tab(repo, PaneKind::Shell, None);

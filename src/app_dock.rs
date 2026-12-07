@@ -1,4 +1,4 @@
-//! The terminal panel under the Code view's editor: opening and sizing it, choosing its tab, and
+//! The terminal panel under a file tab's editor: opening and sizing it, choosing its tab, and
 //! where keys meant for a terminal go while it has focus.
 
 use eframe::egui;
@@ -10,12 +10,10 @@ use crate::ui::terminal_dock::{DEFAULT_SHARE, SHARE_RANGE};
 use crate::ui::workspace::pane_widget_id;
 
 impl RepodeckApp {
-    /// ⌘J: in the Code view shows or hides the panel; from the terminals, goes to the Code view
-    /// with the panel open on the tab that was showing.
+    /// ⌘J: under a file tab's editor, shows or hides the terminal panel.
     pub(crate) fn toggle_dock(&mut self) {
-        let Some(repo) = self.selected_repo_mut() else { return };
-        let open = !repo.code_view || repo.git_view || repo.dock.is_none();
-        repo.show_code(true);
+        let Some(repo) = self.selected_repo_mut().filter(|r| r.showing_document()) else { return };
+        let open = repo.dock.is_none();
         repo.dock = open.then_some(repo.dock.unwrap_or(DEFAULT_SHARE));
         if open && repo.parked_tab.is_none() {
             repo.parked_tab = repo.tabs.iter().rev().find(|t| !t.is_document()).map(|t| t.id);
@@ -53,12 +51,12 @@ impl RepodeckApp {
         self.pending_focus = Some(pane);
     }
 
-    /// The panes of the selected repo's open panel; none when it is closed or the Code view hides.
+    /// The panes of the selected repo's open panel; none when it is closed or no file tab shows.
     pub(crate) fn dock_panes(&self) -> Vec<Uuid> {
         let Some(repo) = self.state.selected_repo.and_then(|id| self.state.repo(id)) else {
             return Vec::new();
         };
-        if !repo.code_view || repo.dock.is_none() {
+        if !repo.showing_document() || repo.dock.is_none() {
             return Vec::new();
         }
         let tab = repo.parked_tab.and_then(|id| repo.tabs.iter().find(|t| t.id == id));
@@ -71,10 +69,10 @@ impl RepodeckApp {
     }
 
     /// The terminal pane keys like ⌘K act on: the active pane in the terminals, or the panel's
-    /// focused pane in the Code view.
+    /// focused pane under a file tab.
     pub(crate) fn terminal_pane(&self, ctx: &egui::Context) -> Option<Uuid> {
         let repo = self.state.selected_repo.and_then(|id| self.state.repo(id))?;
-        if repo.code_view {
+        if repo.showing_document() {
             return self.dock_focus(ctx);
         }
         let tab =

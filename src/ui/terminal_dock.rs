@@ -1,4 +1,4 @@
-//! The terminal panel under the Code view's editor (⌘J), as in VS Code: a strip of the repo's
+//! The terminal panel under a file tab's editor (⌘J), as in VS Code: a strip of the repo's
 //! terminal tabs, then the chosen tab's panes. The editor and the terminals share the card,
 //! split by a bar that drags.
 
@@ -108,9 +108,10 @@ fn header(ui: &mut Ui, ws: &mut Workspace<'_>, repo: &Repo, shown: Option<uuid::
         if glyph_button(ui, "×").on_hover_text(close).clicked() {
             ws.actions.push(Action::ToggleDock);
         }
-        let full = crate::keymap_hint::with_hint("Open in Terminals", "view.toggle");
-        if glyph_button(ui, "⤢").on_hover_text(full).clicked() {
-            ws.actions.push(Action::ShowCode(false));
+        if let Some(tab) = shown
+            && glyph_button(ui, "⤢").on_hover_text("Open as a tab").clicked()
+        {
+            ws.actions.push(Action::SelectTab { repo: repo.id, tab });
         }
     });
 }

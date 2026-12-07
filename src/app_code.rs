@@ -1,4 +1,4 @@
-//! The Code view's app-level commands: go to / peek a definition, format the file, split the
+//! A file tab's app-level commands: go to / peek a definition, format the file, split the
 //! editor.
 
 use uuid::Uuid;
@@ -54,7 +54,7 @@ impl RepodeckApp {
 
     /// ⌘\: shows the active file again in a second editor beside it, or closes that editor.
     pub(crate) fn toggle_split_editor(&mut self) {
-        let Some(repo) = self.selected_repo_mut().filter(|r| r.code_view) else { return };
+        let Some(repo) = self.selected_repo_mut().filter(|r| r.showing_document()) else { return };
         repo.split_tab = match repo.split_tab {
             Some(_) => None,
             None => repo.active_tab,

@@ -1,11 +1,9 @@
-//! The Code view's card, laid out like VS Code's editor area: a strip of file and diff tabs over
-//! the editor, and the file a second time beside it when split (⌘\). The folder tree and search
-//! are in the sidebar (`code_sidebar`); terminals and agents stay in the other view.
+//! A file or diff tab's area, laid out like VS Code's editor: the file, a second time beside it
+//! when split (⌘\), and a terminal panel under it (⌘J). The tabs are the terminals' strip.
 
 use eframe::egui::{Align, Button, Layout, RichText, Stroke, Ui, UiBuilder};
 
 use super::Action;
-use super::code_tabs;
 use super::design::{TEXT_BODY, TEXT_SECONDARY, TEXT_TITLE};
 use super::file_icon;
 use super::widgets::muted;
@@ -15,11 +13,7 @@ use crate::model::{Repo, Tab};
 const HEADER: f32 = 26.0;
 
 pub fn show(ui: &mut Ui, ws: &mut Workspace<'_>, repo: &Repo) {
-    code_tabs::show(ui, repo, ws.buffers, ws.actions);
     let border = Stroke::new(1.0, ws.state.settings.theme.border());
-    let below = ui.available_rect_before_wrap();
-    ui.painter().hline(below.x_range(), below.top(), border);
-    ui.add_space(1.0);
     match repo.dock {
         Some(share) => {
             super::terminal_dock::split(ui, ws, repo, share, |ui, ws| editor_groups(ui, ws, repo, border))
@@ -30,8 +24,8 @@ pub fn show(ui: &mut Ui, ws: &mut Workspace<'_>, repo: &Repo) {
 
 /// The active file, and the split one beside it. Editor commands go to whichever has focus.
 fn editor_groups(ui: &mut Ui, ws: &mut Workspace<'_>, repo: &Repo, border: Stroke) {
-    let active = repo.active_tab.and_then(|id| repo.view_tabs().find(|t| t.id == id));
-    let split = repo.split_tab.and_then(|id| repo.view_tabs().find(|t| t.id == id));
+    let active = repo.active_tab.and_then(|id| repo.tabs.iter().find(|t| t.id == id));
+    let split = repo.split_tab.and_then(|id| repo.tabs.iter().find(|t| t.id == id));
     let Some(active) = active else {
         empty(ui);
         return;

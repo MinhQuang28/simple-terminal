@@ -1,8 +1,9 @@
 //! The Git view, laid out like Git Plus: a toolbar (view picker, sync button) over two rounded
 //! panels — the changes list with the commit box at its foot, resizable, and the selected
-//! file's diff — with failures and Undo floating at the bottom. It covers the repo's Code or
-//! Terminals view and has no tabs of its own.
+//! file's diff — with failures and Undo floating at the bottom. It covers the repo's tabs and has
+//! none of its own.
 
+mod branch_button;
 mod colors;
 mod commit_box;
 mod commit_fields;
@@ -18,6 +19,7 @@ mod history_detail;
 mod history_list;
 mod icons;
 mod line_staging;
+mod merge_dialog;
 mod overlays;
 mod status_header;
 #[cfg(test)]
@@ -60,7 +62,7 @@ pub fn show(ui: &mut Ui, ws: &mut Workspace<'_>, repo: &Repo) {
     let bar = Rect::from_min_size(inner.min, vec2(inner.width(), toolbar::HEIGHT));
     let mut bar_ui =
         ui.new_child(UiBuilder::new().max_rect(bar).layout(Layout::left_to_right(Align::Center)));
-    toolbar::show(&mut bar_ui, repo, &status, state.busy.as_deref(), &mut state.tab, ws.actions);
+    toolbar::show(&mut bar_ui, repo, &status, state, ws.actions);
 
     let body = inner.with_min_y(bar.bottom() + spacing::S);
     let width = column_width(ui, body);
@@ -89,6 +91,7 @@ pub fn show(ui: &mut Ui, ws: &mut Workspace<'_>, repo: &Repo) {
     }
     overlays::show(ui, area, repo, state, ws.actions);
     confirm_discard(ui, repo, state, ws.actions);
+    merge_dialog::show(ui, repo, &mut state.merge, state.busy.is_some(), ws.actions);
 }
 
 /// Git Plus's `.panel()`: a rounded block a shade above the window, with a hairline edge.

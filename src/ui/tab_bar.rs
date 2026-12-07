@@ -8,6 +8,7 @@ use super::Action;
 use super::agent_status;
 use super::claude_icon::ICON_SIZE;
 use super::design::{RADIUS_ROW, TEXT_BODY, focus_ring};
+use super::file_icon;
 use super::history_menu;
 use super::new_tab_menu;
 use super::program_icon;
@@ -18,6 +19,7 @@ use super::widgets::{accent, muted, right_aligned};
 use crate::agent_events::AgentStatus;
 use crate::claude_history::ClaudeHistory;
 use crate::editor::Buffers;
+use crate::file_icons;
 use crate::model::{AppState, Repo, Tab};
 use crate::programs::Program;
 use crate::session_pool::SessionPool;
@@ -70,8 +72,7 @@ pub fn show(
         // Top-aligned: centred, the strip would start a text line high and grow down past the bar.
         ui.allocate_ui_with_layout(vec2(room, TAB_HEIGHT), Layout::left_to_right(Align::Min), |ui| {
             strip.show(ui, |ui| {
-                // Files and diffs have their own strip in the Code view.
-                for (index, tab) in repo.view_tabs().enumerate() {
+                for (index, tab) in repo.tabs.iter().enumerate() {
                     let fallback = branch.unwrap_or(&repo.name);
                     let title = truncate(&tab_title(tab, pool, fallback), MAX_TITLE_CHARS);
                     let tab_state = TabState {
@@ -100,7 +101,10 @@ pub fn show(
                     } else if response.clicked() {
                         actions.push(Action::SelectTab { repo: repo.id, tab: tab.id });
                     }
-                    response.context_menu(|ui| tab_menu(ui, state, repo.id, tab.id, actions));
+                    response.context_menu(|ui| match tab.file.as_ref() {
+                        Some(path) => file_menu(ui, repo, tab, path, actions),
+                        None => tab_menu(ui, state, repo.id, tab.id, actions),
+                    });
                 }
             });
         });
@@ -132,8 +136,8 @@ fn tab_item(
     let TabState { active, dirty, busy, attention, program, ref chips } = *state;
     let attention_color = attention.map(|s| agent_status::color(ui, s));
     let text_color = if active { ui.visuals().text_color() } else { muted(ui) };
-    // Files and diffs show only their name; terminals what runs in them.
-    let icon_width = if tab.is_document() { 0.0 } else { ICON_SIZE };
+    // Files and diffs show their file type's icon; terminals what runs in them.
+    let icon_width = ICON_SIZE;
     let font = FontId::proportional(TEXT_BODY);
     let layout = |text: String, color: Color32| ui.painter().layout_no_wrap(text, font.clone(), color);
     let number_galley = layout(number.to_string(), muted(ui));
@@ -165,7 +169,10 @@ fn tab_item(
     x += number_width + 8.0;
     if icon_width > 0.0 {
         let icon = Rect::from_min_size(pos2(x, y - ICON_SIZE / 2.0), vec2(icon_width, ICON_SIZE));
-        program_icon::paint(painter, icon, program);
+        match tab.file.as_deref().or(tab.diff.as_deref()).and_then(std::path::Path::file_name) {
+            Some(name) => file_icon::paint(painter, icon, file_icons::for_file(&name.to_string_lossy())),
+            None => program_icon::paint(painter, icon, program),
+        }
         x += icon_width + icon_gap;
     }
     let title_width = title_galley.size().x;
@@ -220,6 +227,22 @@ fn tab_item(
         (None, None) => response,
     };
     (response, close, None)
+}
+
+/// A file tab's menu: close it, or take its file elsewhere.
+fn file_menu(ui: &mut Ui, repo: &Repo, tab: &Tab, path: &std::path::Path, actions: &mut Vec<Action>) {
+    if ui.button("Close").clicked() {
+        actions.push(Action::CloseTab { repo: repo.id, tab: tab.id });
+    }
+    if ui.button("Open in external editor").clicked() {
+        actions.push(Action::OpenExternally { path: path.to_path_buf(), line: 1, col: 1 });
+    }
+    if ui.button("Show diff").clicked() {
+        actions.push(Action::OpenDiff { repo: repo.id, path: path.to_path_buf() });
+    }
+    if ui.button("Reveal in Finder").clicked() {
+        actions.push(Action::RevealPath(path.to_path_buf()));
+    }
 }
 
 fn truncate(text: &str, max: usize) -> String {

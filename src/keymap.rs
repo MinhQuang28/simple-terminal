@@ -14,7 +14,7 @@ use crate::store;
 /// with Shift has to come before the same key without it, since a binding without Shift also
 /// matches with Shift held.
 pub const DEFAULTS: &[(&str, &[&str])] = &[
-    // The Code view's editor keys, as VS Code binds them; they act only while it shows.
+    // A file tab's editor keys, as VS Code binds them; they act only while it shows.
     ("editor.open_externally", &["cmd+enter"]),
     ("editor.format", &["alt+shift+f"]),
     ("editor.peek_definition", &["alt+f12"]),
@@ -65,7 +65,7 @@ pub const DEFAULTS: &[(&str, &[&str])] = &[
     ("agent.last_turn", &[]),
     ("agent.permissions", &[]),
     ("agent.brief", &[]),
-    // Terminal keys: they act on the focused terminal and give way to the editor in the Code view.
+    // Terminal keys: they act on the focused terminal and give way to the editor in a file tab.
     ("terminal.clear", &["cmd+k"]),
     ("terminal.prompt_up", &["cmd+up"]),
     ("terminal.prompt_down", &["cmd+down"]),
@@ -80,7 +80,6 @@ pub const DEFAULTS: &[(&str, &[&str])] = &[
     ("tab.select_9", &["cmd+9", "ctrl+9"]),
     // Unbound by default: ⌘1…⌘9 pick a tab. For Settings → Keyboard, the palette and `repodeck do`.
     ("view.terminals", &[]),
-    ("view.code", &[]),
     ("settings.open", &["cmd+,"]),
     ("font.bigger", &["cmd+=", "cmd++"]),
     ("font.smaller", &["cmd+-"]),

@@ -29,6 +29,10 @@ pub enum Icon {
     More,
     Search,
     Copy,
+    Branch,
+    Merge,
+    Cloud,
+    Check,
 }
 
 impl Icon {
@@ -59,6 +63,10 @@ impl Icon {
             Self::More => svg!("ellipsis"),
             Self::Search => svg!("search"),
             Self::Copy => svg!("copy"),
+            Self::Branch => svg!("split"),
+            Self::Merge => svg!("git-merge"),
+            Self::Cloud => svg!("cloud"),
+            Self::Check => svg!("check"),
         }
     }
 }
@@ -150,6 +158,10 @@ mod tests {
             Icon::More,
             Icon::Search,
             Icon::Copy,
+            Icon::Branch,
+            Icon::Merge,
+            Icon::Cloud,
+            Icon::Check,
         ];
         for icon in all {
             let (name, svg) = icon.source();

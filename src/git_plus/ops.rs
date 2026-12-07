@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use super::branches::{self, Strategy};
 use super::commit::{self, Draft};
 use super::commit_actions::{self, ResetMode};
 use super::conflict::{self, Operation};
@@ -63,6 +64,14 @@ pub enum GitOp {
         hash: String,
         onto: String,
     },
+    /// Brings `branch` into the current branch; conflicts stop it for the Conflicts section.
+    Merge {
+        branch: String,
+        into: String,
+        strategy: Strategy,
+    },
+    /// Checks out a remote-only branch as a local one tracking it.
+    Track(String),
 }
 
 #[derive(Debug, Default)]
@@ -218,5 +227,31 @@ pub fn run(repo: &Path, op: GitOp) -> Outcome {
             format!("Cherry-picked onto {onto}"),
             "Couldn't cherry-pick",
         ),
+        GitOp::Merge { branch, into, strategy } => merge(repo, &branch, &into, strategy),
+        GitOp::Track(remote) => said(
+            branches::track(repo, &remote),
+            format!("Switched to {}", branches::local_name(&remote)),
+            "Couldn't check out the branch",
+        ),
+    }
+}
+
+/// A merge that stops on conflicts isn't a failure: the Conflicts section takes it from there.
+fn merge(repo: &Path, branch: &str, into: &str, strategy: Strategy) -> Outcome {
+    let done = match strategy {
+        Strategy::Merge => format!("Merged {branch} into {into}"),
+        Strategy::Squash => format!("Squashed {branch}; review and commit the staged changes"),
+        Strategy::Rebase => format!("Rebased {into} onto {branch}"),
+    };
+    match branches::merge(repo, branch, strategy) {
+        Ok(()) => Outcome { message: Some(done), ..Outcome::default() },
+        Err(_) if conflict::in_progress(repo).is_some() => Outcome {
+            message: Some(format!("{branch} conflicts with {into}; resolve the files under Conflicts")),
+            ..Outcome::default()
+        },
+        Err(err) => Outcome {
+            error: Some(explain::explain(&format!("Couldn't merge {branch}"), &err)),
+            ..Outcome::default()
+        },
     }
 }

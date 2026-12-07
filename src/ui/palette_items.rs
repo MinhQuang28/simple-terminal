@@ -112,12 +112,13 @@ pub fn items(state: &AppState, pool: &SessionPool) -> Vec<Item> {
     }
     push("Send a prompt to several panes…", "agent.broadcast", Action::OpenBroadcast);
     push("Mark all notifications read", "", Action::MarkNoticesRead);
-    push("Toggle sidebar", "panel.toggle", Action::ToggleSidePanel);
-    let code_view = selected.is_some_and(|repo| repo.code_view);
-    push("Switch between code and terminals", "view.toggle", Action::ShowCode(!code_view));
+    push("Toggle files, search and library panel", "panel.toggle", Action::ToggleSidePanel);
+    let git_view = selected.is_some_and(|repo| repo.git_view);
+    let toggle = if git_view { Action::ShowTerminals } else { Action::ShowGit };
+    push("Switch between terminals and Git", "view.toggle", toggle);
     push("Toggle terminal panel under the editor", "view.dock", Action::ToggleDock);
-    push("Show terminals", "view.terminals", Action::ShowCode(false));
-    push("Show code", "view.code", Action::ShowCode(true));
+    push("Show terminals", "view.terminals", Action::ShowTerminals);
+    push("Show files", "", Action::SetSidePanel(SidePanel::Files));
     push("Show Git", "view.git", Action::ShowGit);
     push("Search in files", "search.files", Action::OpenSearch);
     push("Search all terminals…", "search.terminals", Action::SearchTerminals);
@@ -143,7 +144,6 @@ pub fn items(state: &AppState, pool: &SessionPool) -> Vec<Item> {
     }
     push("Format document", "editor.format", Action::FormatActiveFile);
     push("Split editor", "editor.split", Action::ToggleSplitEditor);
-    push("Show changes", "", Action::SetSidePanel(SidePanel::Changes));
     push("Settings", "settings.open", Action::OpenSettings);
     push("Show library", "", Action::SetSidePanel(SidePanel::Library));
     push("New prompt…", "", Action::OpenEditPrompt(None));

@@ -49,7 +49,8 @@ pub struct Workspace<'a> {
     pub actions: &'a mut Vec<Action>,
 }
 
-/// Contents of the rounded card: the repo's Code view, or its tab strip and terminal panes.
+/// Contents of the rounded card: the repo's Git view, or its tab strip over the active tab's
+/// terminal panes or editor.
 pub fn show(ui: &mut Ui, ws: &mut Workspace<'_>) {
     let state = ws.state;
     let card = ui.max_rect();
@@ -60,10 +61,6 @@ pub fn show(ui: &mut Ui, ws: &mut Workspace<'_>) {
     };
     if repo.git_view {
         git_view::show(ui, ws, repo);
-        return;
-    }
-    if repo.code_view {
-        code_view::show(ui, ws, repo);
         return;
     }
     // Dropping a folder on the tab strip opens a shell there, like the Finder service.
@@ -90,7 +87,7 @@ pub fn show(ui: &mut Ui, ws: &mut Workspace<'_>) {
         return;
     };
     match tab.is_document() {
-        true => document(ui, ws, repo, tab, 0, true),
+        true => code_view::show(ui, ws, repo),
         false => panes(ui, ws, repo, tab),
     }
 }

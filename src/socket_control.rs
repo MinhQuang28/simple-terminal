@@ -1,5 +1,5 @@
 //! Socket commands that change what Repodeck shows or runs: app commands by name, tabs, panes,
-//! worktrees, agents (interrupt, approve, resume), the Code view, projects and the inbox. They
+//! worktrees, agents (interrupt, approve, resume), file tabs, projects and the inbox. They
 //! act like the matching click or key, through the same actions.
 
 use std::path::{Path, PathBuf};
@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::agent_events::AgentStatus;
 use crate::app::RepodeckApp;
 use crate::app_shortcuts::CODE_TAKES;
-use crate::model::{Project, SidePanel};
+use crate::model::Project;
 use crate::socket_queries::{find_tab, repo_at, tab_of_pane};
 use crate::ui::Action;
 use crate::ui::add_project_dialog::ProjectSource;
@@ -37,15 +37,14 @@ pub fn run_command(app: &mut RepodeckApp, name: &str, pane: Option<Uuid>) -> Res
         apply(app, [Action::GoToPane(pane)]);
     }
     // The guards a key press has: nothing acts beneath a dialog or peek, and pane commands have
-    // no panes in the Code view.
+    // no panes in a file tab.
     if app.dialog.is_some() || app.peek.is_some() {
         return Err("a dialog is open in the app; close it first".into());
     }
     let pane_command = name.starts_with("pane.") && CODE_TAKES.iter().any(|taken| name.starts_with(taken));
     if pane_command && (app.code_view() || app.git_view()) {
-        let view = if app.git_view() { "Git" } else { "Code" };
-        return Err(format!(
-            "{name} has no panes to act on in the {view} view (`repodeck do view.terminals` first)"
+        let view = if app.git_view() { "the Git view" } else { "a file tab" };
+        return Err(format!("{name} has no panes to act on in {view} (select a terminal tab first)"
         ));
     }
     let actions = app.command_actions(name).unwrap_or_default();
@@ -55,12 +54,7 @@ pub fn run_command(app: &mut RepodeckApp, name: &str, pane: Option<Uuid>) -> Res
 
 pub fn tab_select(app: &mut RepodeckApp, id: &str) -> Result<String, String> {
     let (repo, tab) = find_tab(app, id).map(|(r, t)| (r, t.id))?;
-    let document = app
-        .state
-        .repo(repo)
-        .and_then(|r| r.tabs.iter().find(|t| t.id == tab))
-        .is_some_and(|t| t.is_document());
-    apply(app, [Action::SelectTab { repo, tab }, Action::ShowCode(document)]);
+    apply(app, [Action::SelectTab { repo, tab }]);
     Ok("ok".into())
 }
 
@@ -119,7 +113,7 @@ fn working(app: &RepodeckApp, pane: Uuid) -> bool {
     app.pool.agent_status(pane) == Some(AgentStatus::Working)
 }
 
-/// Shows a file in the Code view, at `line` and `col` when given.
+/// Shows a file in a file tab, at `line` and `col` when given.
 pub fn code_open(app: &mut RepodeckApp, file: &str, line: &str, col: &str) -> Result<String, String> {
     let path = PathBuf::from(file);
     if !path.is_file() {
@@ -129,7 +123,7 @@ pub fn code_open(app: &mut RepodeckApp, file: &str, line: &str, col: &str) -> Re
     let (line, col) = (line.parse().ok(), col.parse().ok());
     apply(
         app,
-        [Action::SelectRepo(repo), Action::ShowCode(true), Action::OpenFileAt { repo, path, line, col }],
+        [Action::SelectRepo(repo), Action::OpenFileAt { repo, path, line, col }],
     );
     Ok("ok".into())
 }
@@ -137,10 +131,10 @@ pub fn code_open(app: &mut RepodeckApp, file: &str, line: &str, col: &str) -> Re
 /// A file's diff against HEAD in a tab; for a folder, the repo's list of changes.
 pub fn code_diff(app: &mut RepodeckApp, path: &str) -> Result<String, String> {
     let repo = repo_at(app, path)?;
-    let mut actions = vec![Action::SelectRepo(repo), Action::ShowCode(true)];
+    let mut actions = vec![Action::SelectRepo(repo)];
     actions.push(match Path::new(path).is_file() {
         true => Action::OpenDiff { repo, path: PathBuf::from(path) },
-        false => Action::SetSidePanel(SidePanel::Changes),
+        false => Action::ShowGit,
     });
     apply(app, actions);
     Ok("ok".into())

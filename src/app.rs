@@ -466,7 +466,7 @@ impl RepodeckApp {
             })
             .unwrap_or_default();
         // The peek overlay draws its pane, so the overlay's view drains it as a pane's view does;
-        // the Code view's terminal panel draws its tab's.
+        // the terminal panel under an editor draws its tab's.
         visible.extend(self.peek);
         visible.extend(self.dock_panes());
         visible

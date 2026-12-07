@@ -8,12 +8,10 @@ mod agents_overview_row;
 mod branch_menu;
 pub mod brief_dialog;
 pub mod broadcast_dialog;
-mod changes_panel;
 mod chevron;
 pub mod chrome;
 pub(crate) mod claude_icon;
 pub mod code_sidebar;
-mod code_tabs;
 mod code_view;
 mod git_view;
 mod context_ring;
@@ -192,8 +190,8 @@ pub enum Action {
     /// Opens a shell tab at a folder dropped from Finder.
     OpenFolderTab(PathBuf),
     ToggleSidePanel,
-    /// Shows the selected repo's Code view (files and diffs), or its terminals with `false`.
-    ShowCode(bool),
+    /// Closes the selected repo's Git view, back to its tabs.
+    ShowTerminals,
     /// Shows the selected repo's Git view.
     ShowGit,
     /// Runs a Git view operation (stage, commit, sync…) in the background.
@@ -201,7 +199,7 @@ pub enum Action {
         repo: Uuid,
         op: crate::git_plus::ops::GitOp,
     },
-    /// Shows the Code view with the Search panel, its query box focused.
+    /// Shows the right-hand panel's Search, its query box focused.
     OpenSearch,
     /// Looks for where `word` is defined in the repo: one place opens, several (or `peek`) list.
     GoToDefinition {
@@ -249,7 +247,7 @@ pub enum Action {
     OpenBrief(Uuid),
     /// Shows the permission rules Claude Code applies in this repo.
     OpenPermissions(Uuid),
-    /// Shows or hides the terminal panel under the Code view's editor (⌘J).
+    /// Shows or hides the terminal panel under a file tab's editor (⌘J).
     ToggleDock,
     /// The panel's new height, as a share of the card.
     ResizeDock {
@@ -261,7 +259,7 @@ pub enum Action {
         repo: Uuid,
         tab: Uuid,
     },
-    /// Opens a terminal in `repo`'s panel without leaving the Code view.
+    /// Opens a terminal in `repo`'s panel without leaving the file.
     DockNewTerminal(Uuid),
     /// Scrolls the active terminal pane to the previous (`-1`) or next (`1`) prompt.
     ScrollToPrompt(i32),

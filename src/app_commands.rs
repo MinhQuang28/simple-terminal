@@ -55,10 +55,9 @@ impl RepodeckApp {
             "panel.toggle" => vec![Action::ToggleSidePanel],
             "search.files" => vec![Action::OpenSearch],
             "panel.library" => vec![Action::SetSidePanel(crate::model::SidePanel::Library)],
-            "view.toggle" => vec![Action::ShowCode(!self.code_view())],
+            "view.toggle" => vec![if self.git_view() { Action::ShowTerminals } else { Action::ShowGit }],
             "view.dock" => vec![Action::ToggleDock],
-            "view.terminals" => vec![Action::ShowCode(false)],
-            "view.code" => vec![Action::ShowCode(true)],
+            "view.terminals" => vec![Action::ShowTerminals],
             "view.git" => vec![Action::ShowGit],
             "settings.open" => vec![Action::OpenSettings],
             "find.open" => vec![Action::OpenFind],
@@ -119,18 +118,18 @@ impl RepodeckApp {
         }
     }
 
-    /// Selects the `index`th tab of the view that shows, counted from 0.
+    /// Selects the `index`th tab, counted from 0.
     fn nth_tab(&self, index: usize) -> Option<Action> {
         let repo = self.state.repo(self.state.selected_repo?)?;
-        let tab = repo.view_tabs().nth(index)?;
+        let tab = repo.tabs.get(index)?;
         Some(Action::SelectTab { repo: repo.id, tab: tab.id })
     }
 
     fn active_tab_move(&self, offset: i32) -> Option<Action> {
         let repo = self.state.repo(self.state.selected_repo?)?;
         let tab = repo.active_tab?;
-        let tabs = repo.view_tabs().count() as i32;
-        let index = repo.view_tabs().position(|t| t.id == tab)? as i32;
+        let tabs = repo.tabs.len() as i32;
+        let index = repo.tabs.iter().position(|t| t.id == tab)? as i32;
         let to = (index + offset).clamp(0, tabs - 1) as usize;
         Some(Action::MoveTab { repo: repo.id, tab, to })
     }

@@ -87,7 +87,7 @@ mod tests {
         assert_eq!(f("cmd+-"), "⌘-");
         assert_eq!(f("cmd+shift+]"), "⇧⌘]");
         assert_eq!(hint("tab.close"), "⇧⌘W");
-        assert_eq!(view_hint("view.code"), "⌃`");
+        assert_eq!(view_hint("view.terminals"), "⌃`");
         assert_eq!(with_hint("Settings", "settings.open"), "Settings (⌘,)");
         assert_eq!(with_hint("Nothing", "no.such.command"), "Nothing");
     }

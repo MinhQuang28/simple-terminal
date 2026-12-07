@@ -1,4 +1,4 @@
-//! The Code view's folder tree: `.gitignore`-aware, lazily listed, with vscode-icons icons.
+//! The right-hand panel's folder tree: `.gitignore`-aware, lazily listed, with vscode-icons icons.
 
 use std::path::Path;
 

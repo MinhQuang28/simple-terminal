@@ -72,7 +72,7 @@ fn defaults_of(command: &str) -> Vec<KeyboardShortcut> {
     keys.unwrap_or_default().iter().filter_map(|key| parse(key)).collect()
 }
 
-/// Where a command's key is read: the editor's only in the Code view, the pane keys only in the
+/// Where a command's key is read: the editor's only in a file tab, the pane keys only in the
 /// terminals (`app_shortcuts::CODE_TAKES`), the rest in both.
 #[derive(Clone, Copy, PartialEq)]
 enum Scope {
@@ -93,7 +93,7 @@ impl Scope {
     }
 
     /// Whether a key two commands share reaches only one of them. The editor's keys go first in
-    /// the Code view, so an editor command and one of the app's split a key without clashing:
+    /// file tabs, so an editor command and one of the app's split a key without clashing:
     /// each gets it in its own view.
     fn overlaps(self, other: Self) -> bool {
         match (self, other) {
