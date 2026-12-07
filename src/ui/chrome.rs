@@ -64,7 +64,8 @@ pub fn top_bar(
         right_aligned(ui, |ui| {
             ui.add_space(4.0);
             // The sidebar and gitignored-files toggles belong to the Code view.
-            let code = state.selected_repo.and_then(|id| state.repo(id)).is_some_and(|r| r.code_view);
+            let code =
+                state.selected_repo.and_then(|id| state.repo(id)).is_some_and(|r| r.code_view && !r.git_view);
             if code
                 && side_panel_icon(ui, state.show_code_panel)
                     .on_hover_text(crate::keymap_hint::with_hint("Toggle sidebar", "panel.toggle"))
@@ -99,17 +100,20 @@ pub fn top_bar(
 fn view_switch(ui: &mut Ui, repo: &Repo, actions: &mut Vec<Action>) {
     ui.spacing_mut().item_spacing.x = 6.0;
     // Laid out from the right, so the last one listed comes first.
-    let views = [("Code", "view.code", true), ("Terminals", "view.terminals", false)];
-    for (label, command, code) in views {
-        let selected = repo.code_view == code;
-        // The view that shows needs no key; the other one is a ⌃` away.
+    let views = [
+        ("Git", "view.git", Action::ShowGit, repo.git_view),
+        ("Code", "view.code", Action::ShowCode(true), repo.code_view && !repo.git_view),
+        ("Terminals", "view.terminals", Action::ShowCode(false), !repo.code_view && !repo.git_view),
+    ];
+    for (label, command, action, selected) in views {
+        // The view that shows needs no key; the others are a ⌃` or ⌘⇧G away.
         let keys = if selected { String::new() } else { crate::keymap_hint::view_hint(command) };
         if pill(ui, label, keys, selected).clicked() && !selected {
-            actions.push(Action::ShowCode(code));
+            actions.push(action);
         }
     }
     // In the Code view, the terminal panel under the editor.
-    if repo.code_view {
+    if repo.code_view && !repo.git_view {
         let open = repo.dock.is_some();
         let keys = crate::keymap_hint::hint("view.dock");
         let tip = if open { "Hide the terminal panel" } else { "Show a terminal under the editor" };

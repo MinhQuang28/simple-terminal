@@ -128,6 +128,9 @@ fn tab_menu(ui: &mut Ui, repo: &Repo, tab: &Tab, actions: &mut Vec<Action>) {
         actions.push(Action::CloseTab { repo: repo.id, tab: tab.id });
     }
     if let Some(path) = tab.file.as_ref() {
+        if ui.button("Open in external editor").clicked() {
+            actions.push(Action::OpenExternally { path: path.clone(), line: 1, col: 1 });
+        }
         if ui.button("Show diff").clicked() {
             actions.push(Action::OpenDiff { repo: repo.id, path: path.clone() });
         }

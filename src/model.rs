@@ -105,8 +105,11 @@ pub struct Settings {
     /// Play the system alert sound with each notification.
     pub notification_sound: bool,
     /// Command for ⌘-clicked file paths, with `{path}`, `{line}` and `{col}` placeholders; empty
-    /// opens the built-in editor.
+    /// uses VS Code when installed, otherwise the built-in editor (`external_editor`).
     pub external_editor: String,
+    /// What a new commit message starts as in the Git view (Git Plus's Settings → Commit).
+    pub commit_summary: String,
+    pub commit_description: String,
     /// Wrap long lines in the built-in editor instead of scrolling sideways.
     pub editor_word_wrap: bool,
     pub repo_layout: RepoLayout,
@@ -145,6 +148,8 @@ impl Default for Settings {
             layouts: Vec::new(),
             notification_sound: true,
             external_editor: String::new(),
+            commit_summary: String::new(),
+            commit_description: String::new(),
             editor_word_wrap: false,
             repo_layout: RepoLayout::default(),
             prompts: Vec::new(),
@@ -236,6 +241,9 @@ pub struct Repo {
     /// Shows the Code view (file and diff tabs) instead of the terminals; see `repo_view`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub code_view: bool,
+    /// Shows the Git view (status, staging, commit) over whichever of the other two is current.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub git_view: bool,
     /// Active tab of the view that isn't showing, brought back when switching to it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parked_tab: Option<Uuid>,
@@ -359,6 +367,7 @@ impl Repo {
             tabs_collapsed: false,
             setup_command: String::new(),
             code_view: false,
+            git_view: false,
             parked_tab: None,
             split_tab: None,
             temp_branch: None,

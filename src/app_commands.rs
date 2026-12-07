@@ -59,6 +59,7 @@ impl RepodeckApp {
             "view.dock" => vec![Action::ToggleDock],
             "view.terminals" => vec![Action::ShowCode(false)],
             "view.code" => vec![Action::ShowCode(true)],
+            "view.git" => vec![Action::ShowGit],
             "settings.open" => vec![Action::OpenSettings],
             "find.open" => vec![Action::OpenFind],
             "agent.queue_prompt" => vec![Action::OpenQueue(None)],

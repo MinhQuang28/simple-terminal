@@ -2,6 +2,7 @@ mod agent;
 mod appearance;
 mod controls;
 mod fields;
+mod git;
 mod keyboard;
 mod keyboard_row;
 mod layouts;
@@ -30,6 +31,7 @@ pub enum Page {
     Notifications,
     Keyboard,
     Terminal,
+    Git,
     Agents,
 }
 
@@ -41,6 +43,7 @@ impl Page {
             Page::Notifications => "Notifications",
             Page::Keyboard => "Keyboard",
             Page::Terminal => "Terminal",
+            Page::Git => "Git",
             Page::Agents => "Agents",
         }
     }
@@ -52,6 +55,7 @@ impl Page {
             Page::Notifications => "System notifications and sounds when a pane needs you.",
             Page::Keyboard => "The keys for each command. + records another key, × removes one.",
             Page::Terminal => "Cursor and shell behaviour of terminal panes.",
+            Page::Git => "How the Git view starts a commit message.",
             Page::Agents => "Commands Repodeck runs in agent tabs.",
         }
     }
@@ -108,6 +112,7 @@ pub fn show(
                         Page::Notifications => notifications::show(ui, settings, permission),
                         Page::Keyboard => keyboard::show(ui),
                         Page::Terminal => terminal::show(ui, settings),
+                        Page::Git => git::show(ui, settings),
                         Page::Agents => agent::show(ui, settings),
                     }
                     ui.add_space(40.0);
@@ -148,6 +153,7 @@ fn page_icon(ui: &mut Ui, page: Page, size: f32) {
         Page::Notifications => ("🔔", egui::FontId::proportional(size * 0.8)),
         Page::Keyboard => ("⌘", egui::FontId::proportional(size * 0.8)),
         Page::Terminal => (">_", egui::FontId::monospace(size * 0.65)),
+        Page::Git => ("±", egui::FontId::proportional(size * 0.8)),
         Page::Agents => return claude_icon::icon(ui, size * 0.6),
     };
     let icon = egui::Label::new(RichText::new(glyph).font(font).color(ui.visuals().text_color()));

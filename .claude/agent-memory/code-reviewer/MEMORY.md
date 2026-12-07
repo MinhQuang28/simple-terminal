@@ -1,0 +1,1 @@
+- [egui shortcut matching](egui-shortcut-matching.md) — consume_shortcut ignores extra Shift/Alt/Ctrl; keymap check order matters

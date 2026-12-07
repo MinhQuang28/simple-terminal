@@ -36,8 +36,7 @@ fn only_what_differs_from_the_defaults_is_written() {
 #[test]
 fn a_shared_key_is_reported_only_where_both_commands_act() {
     let mut keymap = Keymap::default();
-    // ⌘D splits a pane in the terminals and selects the next match in the editor; ⇧⌘K opens the
-    // palette, and deletes a line in the editor.
+    // ⌘D splits a pane, ⇧⌘K opens the palette, ⌘T opens a tab: none shares its key by default.
     assert!(keymap.shared_with("pane.split_right").is_empty());
     assert!(keymap.shared_with("palette.toggle").is_empty());
     assert!(keymap.shared_with("tab.new").is_empty());

@@ -14,7 +14,7 @@ impl RepodeckApp {
     /// with the panel open on the tab that was showing.
     pub(crate) fn toggle_dock(&mut self) {
         let Some(repo) = self.selected_repo_mut() else { return };
-        let open = !repo.code_view || repo.dock.is_none();
+        let open = !repo.code_view || repo.git_view || repo.dock.is_none();
         repo.show_code(true);
         repo.dock = open.then_some(repo.dock.unwrap_or(DEFAULT_SHARE));
         if open && repo.parked_tab.is_none() {

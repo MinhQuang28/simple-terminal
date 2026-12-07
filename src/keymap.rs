@@ -15,19 +15,9 @@ use crate::store;
 /// matches with Shift held.
 pub const DEFAULTS: &[(&str, &[&str])] = &[
     // The Code view's editor keys, as VS Code binds them; they act only while it shows.
-    ("editor.copy_line_up", &["alt+shift+up"]),
-    ("editor.copy_line_down", &["alt+shift+down"]),
-    ("editor.cursor_above", &["cmd+alt+up"]),
-    ("editor.cursor_below", &["cmd+alt+down"]),
-    ("editor.select_all_matches", &["cmd+shift+l"]),
-    ("editor.delete_line", &["cmd+shift+k"]),
+    ("editor.open_externally", &["cmd+enter"]),
     ("editor.format", &["alt+shift+f"]),
     ("editor.peek_definition", &["alt+f12"]),
-    ("editor.move_line_up", &["alt+up"]),
-    ("editor.move_line_down", &["alt+down"]),
-    ("editor.select_next", &["cmd+d"]),
-    ("editor.undo_cursor", &["cmd+u"]),
-    ("editor.toggle_comment", &["cmd+/"]),
     ("editor.go_to_line", &["ctrl+g", "cmd+l"]),
     ("editor.split", &["cmd+\\"]),
     ("editor.definition", &["f12"]),
@@ -66,6 +56,7 @@ pub const DEFAULTS: &[(&str, &[&str])] = &[
     // the key never arrives; ⌥` types a character or starts an accent.
     ("view.toggle", &["ctrl+`"]),
     ("view.dock", &["cmd+j"]),
+    ("view.git", &["cmd+shift+g"]),
     ("find.open", &["cmd+f"]),
     ("agent.queue_prompt", &["cmd+alt+enter"]),
     ("agent.broadcast", &["cmd+shift+b"]),

@@ -15,7 +15,7 @@ pub(crate) mod claude_icon;
 pub mod code_sidebar;
 mod code_tabs;
 mod code_view;
-pub mod commit_box;
+mod git_view;
 mod context_ring;
 pub mod definition_peek;
 pub mod design;
@@ -85,16 +85,6 @@ pub enum Action {
         repo: Uuid,
         branch: String,
         create: bool,
-    },
-    /// Stages and commits every change in the repo.
-    CommitAll {
-        repo: Uuid,
-        message: String,
-    },
-    /// Pushes, pulls or publishes the repo's current branch.
-    GitSync {
-        repo: Uuid,
-        sync: crate::git_sync::Sync,
     },
     /// Swaps the active pane with the one beside it.
     SwapNeighbor(Nav),
@@ -170,6 +160,12 @@ pub enum Action {
         line: Option<u32>,
         col: Option<u32>,
     },
+    /// Opens a file in the external editor at a one-based line and column, whatever the setting.
+    OpenExternally {
+        path: PathBuf,
+        line: u32,
+        col: u32,
+    },
     SaveActiveFile,
     /// Closes a tab even if its file has unsaved changes.
     DiscardAndCloseTab {
@@ -198,6 +194,13 @@ pub enum Action {
     ToggleSidePanel,
     /// Shows the selected repo's Code view (files and diffs), or its terminals with `false`.
     ShowCode(bool),
+    /// Shows the selected repo's Git view.
+    ShowGit,
+    /// Runs a Git view operation (stage, commit, sync…) in the background.
+    Git {
+        repo: Uuid,
+        op: crate::git_plus::ops::GitOp,
+    },
     /// Shows the Code view with the Search panel, its query box focused.
     OpenSearch,
     /// Looks for where `word` is defined in the repo: one place opens, several (or `peek`) list.

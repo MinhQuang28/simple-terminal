@@ -1,4 +1,4 @@
-//! Pushing and pulling the current branch from the Source Control panel.
+//! Fetching, pulling and pushing the current branch from the Git view.
 
 use std::path::Path;
 
@@ -12,6 +12,13 @@ pub enum Sync {
     Pull,
     /// First push of a branch with no upstream, to the named remote.
     Publish(String),
+    Fetch,
+    /// Pull replaying local commits on top of the remote's, for a diverged branch.
+    PullRebase,
+    /// Pull with a merge commit, for a diverged branch.
+    PullMerge,
+    /// Push over the remote's commits, unless someone pushed since the last fetch.
+    ForcePush,
 }
 
 impl Sync {
@@ -26,22 +33,16 @@ impl Sync {
         }
     }
 
-    /// e.g. "↑  Push 2 commits".
-    pub fn label(&self, status: &GitStatus) -> String {
-        let commits = |n: u32| if n == 1 { "1 commit".to_string() } else { format!("{n} commits") };
-        match self {
-            Self::Push => format!("↑  Push {}", commits(status.ahead)),
-            Self::Pull => format!("↓  Pull {}", commits(status.behind)),
-            Self::Publish(_) => "↑  Publish Branch".into(),
-        }
-    }
-
     /// Shown on the button while git runs.
     pub fn running(&self) -> &'static str {
         match self {
             Self::Push => "Pushing…",
             Self::Pull => "Pulling…",
             Self::Publish(_) => "Publishing…",
+            Self::Fetch => "Fetching…",
+            Self::PullRebase => "Rebasing…",
+            Self::PullMerge => "Merging…",
+            Self::ForcePush => "Force pushing…",
         }
     }
 
@@ -51,6 +52,10 @@ impl Sync {
             Self::Push => "push",
             Self::Pull => "pull",
             Self::Publish(_) => "publish",
+            Self::Fetch => "fetch",
+            Self::PullRebase => "rebase",
+            Self::PullMerge => "merge",
+            Self::ForcePush => "force push",
         }
     }
 
@@ -60,6 +65,10 @@ impl Sync {
             Self::Push => "Pushed",
             Self::Pull => "Pulled",
             Self::Publish(_) => "Published",
+            Self::Fetch => "Fetched",
+            Self::PullRebase => "Rebased",
+            Self::PullMerge => "Merged",
+            Self::ForcePush => "Force pushed",
         }
     }
 
@@ -70,6 +79,10 @@ impl Sync {
             Self::Push => git(repo, &["push"]),
             Self::Pull => git(repo, &["pull", "--no-edit"]),
             Self::Publish(remote) => git(repo, &["push", "--set-upstream", remote, "HEAD"]),
+            Self::Fetch => git(repo, &["fetch", "--prune"]),
+            Self::PullRebase => git(repo, &["pull", "--rebase", "--no-edit"]),
+            Self::PullMerge => git(repo, &["pull", "--no-rebase", "--no-edit"]),
+            Self::ForcePush => git(repo, &["push", "--force-with-lease"]),
         }
         .map(drop)
     }
@@ -92,8 +105,6 @@ mod tests {
         assert_eq!(Sync::of(&status(2, 0, None)), Some(Sync::Push));
         assert_eq!(Sync::of(&status(2, 1, None)), Some(Sync::Pull));
         assert_eq!(Sync::of(&status(0, 0, Some("origin"))), Some(Sync::Publish("origin".into())));
-        assert_eq!(Sync::Push.label(&status(1, 0, None)), "↑  Push 1 commit");
-        assert_eq!(Sync::Pull.label(&status(0, 3, None)), "↓  Pull 3 commits");
     }
 
     #[test]
@@ -134,6 +145,19 @@ mod tests {
         assert_eq!(Sync::of(&crate::git_status::read_status(&work).unwrap()), Some(Sync::Pull));
         Sync::Pull.run(&work).unwrap();
         assert_eq!(Sync::of(&crate::git_status::read_status(&work).unwrap()), None);
+
+        // Diverged: rebase onto the remote, then rewrite and force push with lease.
+        run(&other, &["commit", "-q", "--allow-empty", "-m", "fourth"]);
+        Sync::Push.run(&other).unwrap();
+        run(&work, &["commit", "-q", "--allow-empty", "-m", "local"]);
+        Sync::Fetch.run(&work).unwrap();
+        let status = crate::git_status::read_status(&work).unwrap();
+        assert_eq!((status.ahead, status.behind), (1, 1));
+        Sync::PullRebase.run(&work).unwrap();
+        Sync::Push.run(&work).unwrap();
+        run(&work, &["commit", "-q", "--amend", "--allow-empty", "-m", "local, amended"]);
+        assert!(Sync::Push.run(&work).is_err(), "an amended pushed commit needs a force push");
+        Sync::ForcePush.run(&work).unwrap();
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

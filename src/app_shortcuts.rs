@@ -24,6 +24,8 @@ impl RepodeckApp {
         let keys = crate::keymap_hint::active();
         // The Code view's terminal panel takes the terminals' keys while one of its panes has focus.
         let code = self.code_view() && self.dock_focus(ctx).is_none();
+        // The Git view has no panes for the pane keys either.
+        let no_panes = code || self.git_view();
         // The Code view's editor keys go first, so ⌘⇧K deletes a line and ⌘D selects the next match
         // there instead of opening the palette or splitting a pane.
         if code {
@@ -42,7 +44,7 @@ impl RepodeckApp {
             .filter(|command| {
                 *command == "palette.toggle"
                     || command.starts_with("editor.")
-                    || (code && CODE_TAKES.iter().any(|taken| command.starts_with(taken)))
+                    || (no_panes && CODE_TAKES.iter().any(|taken| command.starts_with(taken)))
             })
             .collect();
         let fired = keys.fired(ctx, &skip);

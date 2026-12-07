@@ -42,9 +42,10 @@ pub fn run_command(app: &mut RepodeckApp, name: &str, pane: Option<Uuid>) -> Res
         return Err("a dialog is open in the app; close it first".into());
     }
     let pane_command = name.starts_with("pane.") && CODE_TAKES.iter().any(|taken| name.starts_with(taken));
-    if pane_command && app.code_view() {
+    if pane_command && (app.code_view() || app.git_view()) {
+        let view = if app.git_view() { "Git" } else { "Code" };
         return Err(format!(
-            "{name} has no panes to act on in the Code view (`repodeck do view.terminals` first)"
+            "{name} has no panes to act on in the {view} view (`repodeck do view.terminals` first)"
         ));
     }
     let actions = app.command_actions(name).unwrap_or_default();

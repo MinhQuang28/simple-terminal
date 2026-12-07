@@ -62,6 +62,9 @@ fn entry_menu(ui: &mut Ui, repo: &Repo, entry: &Entry, actions: &mut Vec<Action>
     if !entry.is_dir && ui.button("Open file").clicked() {
         actions.push(Action::OpenFile { repo: repo.id, path: entry.path.clone() });
     }
+    if !entry.is_dir && ui.button("Open in external editor").clicked() {
+        actions.push(Action::OpenExternally { path: entry.path.clone(), line: 1, col: 1 });
+    }
     if ui.button("Reveal in Finder").clicked() {
         actions.push(Action::RevealPath(entry.path.clone()));
     }

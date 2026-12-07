@@ -14,6 +14,7 @@ const ITEM_HEIGHT: f32 = 34.0;
 const GROUPS: &[(&str, &[Page])] = &[
     ("General", &[Page::Appearance, Page::Typography, Page::Notifications, Page::Keyboard]),
     ("Terminal", &[Page::Terminal]),
+    ("Git", &[Page::Git]),
     ("AI", &[Page::Agents]),
 ];
 

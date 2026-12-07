@@ -46,8 +46,10 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
   takes the project sidebar's place — Files, Search (⇧⌘F, with match case, whole word and regex),
   Changes and Library — and ⌘B toggles it. The terminals keep the project sidebar alone. ⌘J opens
   a terminal panel under the editor, VS Code-style, showing the repo's terminal tabs; its bar drags.
-- **Built-in editor** — syntax highlighting in VS Code's Dark+ colours (Light+ on light themes), find (⌘F), go to line (⌘L),
-  optional word wrap — and a rendered **Markdown preview**. Gitignored files are hidden; the ⊘
+- **Built-in viewer** — for reading and light edits: syntax highlighting in VS Code's Dark+ colours (Light+ on light themes), find (⌘F), go to line (⌘L),
+  optional word wrap — and a rendered **Markdown preview**. Real editing goes to VS Code: ⌘⏎ opens
+  the file there at the cursor, and ⌘-clicked `file:line` paths in a terminal open there too (any
+  other editor command can be set in Settings → Terminal → Editor). Gitignored files are hidden; the ⊘
   button in the top bar lists them too, muted.
 - **Paste images** straight into a pane; they are saved to a temp file whose path is typed for you.
 - **Finder integration** — drop folders on the sidebar, or use Finder's Services menu
@@ -257,15 +259,11 @@ UI pass took. Run the same workload against each build, with the window visible.
 | ⌥⌘F      | Search all terminals         | ⇧⌘A      | Agents overview            |
 | ⇧⌘I      | Notifications                |          |                            |
 
-In the Code view the editor takes VS Code's keys (rebindable under Editor in Settings → Keyboard):
+In the Code view (rebindable under Editor in Settings → Keyboard):
 
 | Shortcut     | Action                                  | Shortcut     | Action                             |
 | ------------ | --------------------------------------- | ------------ | ---------------------------------- |
-| ⌘D           | Select the next match (another cursor)  | ⌥↑ ⌥↓        | Move line up / down                |
-| ⇧⌘L          | Select every match                      | ⌥⇧↑ ⌥⇧↓      | Copy line up / down                |
-| ⌥Click       | Add a cursor                            | ⇧⌘K          | Delete line                        |
-| ⌥⌘↑ ⌥⌘↓      | Add a cursor above / below              | ⌘/           | Toggle comment                     |
-| ⌘U           | Undo the last cursor (Esc drops all)    | ⌥⇧F          | Format (rustfmt, prettier, gofmt, ruff/black) |
+| ⌘⏎           | Open in VS Code at the cursor           | ⌥⇧F          | Format (rustfmt, prettier, gofmt, ruff/black) |
 | F12, ⌘Click  | Go to definition                        | ⌥F12         | Peek definition                    |
 | ⇧⌘P, F1      | Command palette                         | ⌃G           | Go to line                         |
 | ⇧⌘F          | Search in files                         | ⌘\\           | Split editor                       |

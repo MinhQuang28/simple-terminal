@@ -118,6 +118,7 @@ pub fn items(state: &AppState, pool: &SessionPool) -> Vec<Item> {
     push("Toggle terminal panel under the editor", "view.dock", Action::ToggleDock);
     push("Show terminals", "view.terminals", Action::ShowCode(false));
     push("Show code", "view.code", Action::ShowCode(true));
+    push("Show Git", "view.git", Action::ShowGit);
     push("Search in files", "search.files", Action::OpenSearch);
     push("Search all terminals…", "search.terminals", Action::SearchTerminals);
     push("Agents overview", "agent.overview", Action::OpenAgentsOverview);

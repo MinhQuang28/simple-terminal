@@ -120,6 +120,7 @@ impl RepodeckApp {
                     pool: &mut self.pool,
                     buffers: &mut self.buffers,
                     diffs: &mut self.diffs,
+                    git_views: &mut self.git_views,
                     history: &self.claude_history,
                     drag: &self.drag,
                     pending_focus: &mut self.pending_focus,

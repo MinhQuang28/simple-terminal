@@ -17,19 +17,9 @@ pub fn group(command: &str) -> &'static str {
 /// `command` in words; the command's own name for one this table doesn't know.
 pub fn label(command: &'static str) -> &'static str {
     match command {
-        "editor.copy_line_up" => "Copy line up",
-        "editor.copy_line_down" => "Copy line down",
-        "editor.cursor_above" => "Add cursor above",
-        "editor.cursor_below" => "Add cursor below",
-        "editor.select_all_matches" => "Select every match",
-        "editor.delete_line" => "Delete line",
+        "editor.open_externally" => "Open in the external editor at the cursor",
         "editor.format" => "Format document",
         "editor.peek_definition" => "Peek definition",
-        "editor.move_line_up" => "Move line up",
-        "editor.move_line_down" => "Move line down",
-        "editor.select_next" => "Select the next match",
-        "editor.undo_cursor" => "Undo the last cursor",
-        "editor.toggle_comment" => "Toggle line comment",
         "editor.go_to_line" => "Go to line",
         "editor.split" => "Split editor",
         "editor.definition" => "Go to definition",
@@ -68,6 +58,7 @@ pub fn label(command: &'static str) -> &'static str {
         "view.dock" => "Terminal panel under the editor",
         "view.terminals" => "Show terminals",
         "view.code" => "Show code",
+        "view.git" => "Show Git",
         "settings.open" => "Settings",
         "find.open" => "Find in terminal or file",
         "agent.queue_prompt" => "Queue a prompt for the agent",

@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::agent_events::AgentStatus;
 use crate::app::RepodeckApp;
 use crate::editor::{BarKind, EditorBar};
+use crate::external_editor;
 use crate::finder_service::FolderRequest;
 use crate::library;
 use crate::model::{PaneKind, Repo, SidePanel, Tab};
@@ -75,40 +76,6 @@ impl RepodeckApp {
                             let why = crate::git_branch::failure_summary(&err);
                             crate::ui::toast::post(&app.ctx, format!("Couldn't switch to {branch}: {why}"));
                             app.report_error(&format!("Couldn't switch to {branch}"), err);
-                        }
-                    })
-                });
-                return;
-            }
-            Action::CommitAll { repo, message } => {
-                let Some(path) = self.state.repo(repo).map(|r| r.path.clone()) else { return };
-                self.spawn_job("git-commit", move || {
-                    let result = crate::git_commit::commit_all(&path, &message);
-                    Box::new(move |app: &mut RepodeckApp| match result {
-                        Ok(summary) => crate::ui::toast::post(&app.ctx, format!("Committed {summary}")),
-                        Err(err) => {
-                            crate::ui::commit_box::restore(&app.ctx, repo, message);
-                            app.report_error("Commit failed", err);
-                        }
-                    })
-                });
-                return;
-            }
-            Action::GitSync { repo, sync } => {
-                let Some(path) = self.state.repo(repo).map(|r| r.path.clone()) else { return };
-                self.spawn_job("git-sync", move || {
-                    let result = sync.run(&path);
-                    Box::new(move |app: &mut RepodeckApp| {
-                        crate::ui::commit_box::sync_finished(&app.ctx, repo);
-                        app.git.wake();
-                        match result {
-                            Ok(()) => crate::ui::toast::post(&app.ctx, sync.done().to_string()),
-                            Err(err) => {
-                                let why = err.lines().last().unwrap_or_default().to_string();
-                                let title = format!("Couldn't {}", sync.verb());
-                                crate::ui::toast::post(&app.ctx, format!("{title}: {why}"));
-                                app.report_error(&title, err);
-                            }
                         }
                     })
                 });
@@ -239,17 +206,31 @@ impl RepodeckApp {
                 }
             }
             Action::OpenFile { repo, path } => self.open_file(repo, path),
-            Action::OpenFileAt { repo, path, line, col } => {
-                let command = self.state.settings.external_editor.trim().to_string();
-                if command.is_empty() {
+            Action::OpenFileAt { repo, path, line, col } => match external_editor::command(&self.state.settings) {
+                None => {
                     self.open_file(repo, path);
                     self.pending_goto = Some((line.unwrap_or(1) as usize, col.unwrap_or(1) as usize));
-                } else {
-                    if let Err(err) = open_externally(&command, &path, line, col) {
+                }
+                Some(command) => {
+                    if let Err(err) = external_editor::open(&command, &path, line, col) {
                         self.report_error("Could not run the external editor", err);
                     }
                     return;
                 }
+            },
+            Action::OpenExternally { path, line, col } => {
+                match external_editor::command(&self.state.settings) {
+                    Some(command) => {
+                        if let Err(err) = external_editor::open(&command, &path, Some(line), Some(col)) {
+                            self.report_error("Could not run the external editor", err);
+                        }
+                    }
+                    None => self.report_error(
+                        "No external editor",
+                        "Install VS Code, or set a command in Settings → Terminal → Editor.".into(),
+                    ),
+                }
+                return;
             }
             Action::SaveActiveFile => {
                 if let Some(path) = self.active_file() {
@@ -306,6 +287,20 @@ impl RepodeckApp {
                 let Some(repo) = self.selected_repo_mut() else { return };
                 repo.show_code(code);
                 self.focus_active_pane();
+            }
+            Action::ShowGit => {
+                let Some(repo) = self.selected_repo_mut() else { return };
+                repo.git_view = true;
+                // The hidden terminal or editor would otherwise keep taking the keys.
+                ctx.memory_mut(|m| {
+                    if let Some(id) = m.focused() {
+                        m.surrender_focus(id);
+                    }
+                });
+            }
+            Action::Git { repo, op } => {
+                self.run_git_op(repo, op);
+                return;
             }
             Action::OpenQuickOpen => self.palette = Some(Palette::files()),
             Action::OpenFind => {
@@ -622,7 +617,12 @@ impl RepodeckApp {
 
     /// Whether the selected repo shows its Code view.
     pub(crate) fn code_view(&self) -> bool {
-        self.state.selected_repo.and_then(|id| self.state.repo(id)).is_some_and(|r| r.code_view)
+        self.state.selected_repo.and_then(|id| self.state.repo(id)).is_some_and(|r| r.code_view && !r.git_view)
+    }
+
+    /// Whether the selected repo shows its Git view, which has no panes or editor.
+    pub(crate) fn git_view(&self) -> bool {
+        self.state.selected_repo.and_then(|id| self.state.repo(id)).is_some_and(|r| r.git_view)
     }
 
     pub(crate) fn selected_repo_mut(&mut self) -> Option<&mut Repo> {
@@ -689,13 +689,4 @@ impl RepodeckApp {
         let working = panes.filter(|p| self.pool.agent_status(*p) == Some(AgentStatus::Working)).count();
         (working > 0).then(|| "Claude is still working here; closing it loses the conversation.".to_string())
     }
-}
-
-/// Runs the user's editor command with `{path}`, `{line}` and `{col}` filled in.
-fn open_externally(template: &str, path: &Path, line: Option<u32>, col: Option<u32>) -> Result<(), String> {
-    let command = template
-        .replace("{path}", &path.display().to_string())
-        .replace("{line}", &line.unwrap_or(1).to_string())
-        .replace("{col}", &col.unwrap_or(1).to_string());
-    Command::new("/bin/sh").args(["-lc", &command]).spawn().map(|_| ()).map_err(|e| format!("{command}: {e}"))
 }

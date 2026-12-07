@@ -1,5 +1,6 @@
 //! A repo shows one of two views: Terminals (shells and agents) or Code (files and diffs). Each
 //! keeps its own active tab, so switching views never mixes an editor in with the terminals.
+//! The Git view has no tabs: it covers the current view, which comes back when it closes.
 //! Invariant: `active_tab`, when set, is a tab of the view showing; `parked_tab` one of the other.
 
 use uuid::Uuid;
@@ -14,6 +15,7 @@ impl Repo {
 
     /// Switches to the Code view, or back to the terminals, restoring that view's tab.
     pub fn show_code(&mut self, code: bool) {
+        self.git_view = false;
         if self.code_view != code {
             std::mem::swap(&mut self.active_tab, &mut self.parked_tab);
             self.code_view = code;
@@ -122,6 +124,18 @@ mod tests {
         repo.show_code(true);
         assert_eq!(repo.active_tab, Some(b));
         assert_eq!(repo.adjacent_tab(1), Some(a), "wraps within the view");
+    }
+
+    #[test]
+    fn git_view_covers_the_current_view_until_a_tab_shows() {
+        let (mut repo, [shell, _, _, b]) = repo();
+        repo.git_view = true;
+        repo.show_code(false);
+        assert!(!repo.git_view);
+        assert_eq!(repo.active_tab, Some(shell), "the terminals keep their tab");
+        repo.git_view = true;
+        repo.activate(b);
+        assert!(!repo.git_view && repo.code_view);
     }
 
     #[test]

@@ -30,8 +30,6 @@ pub struct Buffer {
     pub markdown: CommonMarkCache,
     /// Find or go-to-line bar, while open.
     pub bar: Option<EditorBar>,
-    /// Cursors besides the editor's own, as (anchor, cursor) character indices.
-    pub extra_cursors: Vec<super::line_ops::Sel>,
 }
 
 /// Whether `path` is a Markdown document, which opens in preview.
@@ -61,7 +59,6 @@ impl Buffer {
             preview: is_markdown(path),
             markdown: CommonMarkCache::default(),
             bar: None,
-            extra_cursors: Vec::new(),
         }
     }
 

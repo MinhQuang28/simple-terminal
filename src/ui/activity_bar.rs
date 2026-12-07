@@ -45,10 +45,15 @@ pub fn show(ui: &mut Ui, current: SidePanel, changes: usize, actions: &mut Vec<A
         }
         let hint = match panel {
             SidePanel::Search => crate::keymap_hint::with_hint(label, "search.files"),
+            SidePanel::Changes => crate::keymap_hint::with_hint("Open the Git view", "view.git"),
             _ => label.to_string(),
         };
         if response.on_hover_text(hint).clicked() {
-            actions.push(Action::SetSidePanel(*panel));
+            // Source Control lives in the Git view now; its icon is the way in.
+            actions.push(match panel {
+                SidePanel::Changes => Action::ShowGit,
+                _ => Action::SetSidePanel(*panel),
+            });
         }
     }
 }

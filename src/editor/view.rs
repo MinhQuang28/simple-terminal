@@ -72,7 +72,7 @@ pub fn show(
         Content::Text(text) => text.split('\n').count(),
         Content::Unavailable(_) => 0,
     };
-    let Buffer { content, markdown: cache, preview, bar, extra_cursors: extra, .. } = buffer;
+    let Buffer { content, markdown: cache, preview, bar, .. } = buffer;
     let text = match content {
         Content::Text(text) => text,
         Content::Unavailable(reason) => {
@@ -144,21 +144,15 @@ pub fn show(
     }
     let matches = bar.as_ref().filter(|b| b.kind == BarKind::Find).map(|b| b.matches());
     let accent = settings.theme.accent();
-    // Queued commands (⌘D, ⌥↑, ⌘/, …) run on the text and cursors before the editor draws.
+    // Queued commands (F12, ⌘⏎, …) ask the app for something at the cursor.
     let mut request = None;
-    let commanded = !commands.is_empty();
-    if commanded {
-        let mut primary = cursors::primary(ui, id);
+    if !commands.is_empty() {
+        let primary = cursors::primary(ui, id);
         for command in commands.drain(..) {
-            request = commands::run(command, text, &mut primary, extra, path).or(request);
+            request = commands::run(command, text, primary).or(request);
         }
-        cursors::set_primary(ui, id, primary);
-        ui.memory_mut(|m| m.request_focus(id));
     }
-    cursors::take_input(ui, id, text, extra);
     let (pressed, modifiers) = ui.input(|i| (i.pointer.primary_pressed(), i.modifiers));
-    let before_click = cursors::primary(ui, id);
-    let caret_color = ui.visuals().text_cursor.stroke.color;
     let scrolled = area.show(ui, |ui| {
         let top = ui.min_rect().top();
         ui.horizontal_top(|ui| {
@@ -178,26 +172,12 @@ pub fn show(
             if let Some((matches, current)) = matches {
                 paint_matches(ui, &output, matches, current, row_height, wrap, accent);
             }
-            // ⌥click adds a cursor, a plain click drops the extras, ⌘click goes to a definition.
-            if pressed && output.response.hovered() {
+            // ⌘click goes to a definition.
+            if pressed && modifiers.command && output.response.hovered() {
                 let now = cursors::primary(ui, id);
-                if modifiers.alt && before_click != now {
-                    extra.push(before_click);
-                } else if !modifiers.alt {
-                    extra.clear();
-                }
-                if modifiers.command {
-                    let word = super::multi_cursor::word_at(text, now.1);
-                    let word = word.map(|(s, e)| text.chars().skip(s).take(e - s).collect::<String>());
-                    request = word.map(|word| Request::Definition { word, peek: false }).or(request.take());
-                }
-            }
-            cursors::paint(ui, &output, extra, caret_color);
-            if commanded {
-                let head = cursors::primary(ui, id).1;
-                let caret =
-                    output.galley.pos_from_cursor(CCursor::new(head)).translate(output.galley_pos.to_vec2());
-                ui.scroll_to_rect(caret.expand(row_height), None);
+                let word = commands::word_at(text, now.1);
+                let word = word.map(|(s, e)| text.chars().skip(s).take(e - s).collect::<String>());
+                request = word.map(|word| Request::Definition { word, peek: false }).or(request.take());
             }
             jump.map(|Jump { start, .. }| {
                 let row = output.galley.pos_from_cursor(CCursor::new(start)).top();

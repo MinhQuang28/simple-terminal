@@ -10,6 +10,7 @@ use super::Action;
 use super::code_view;
 use super::design::TEXT_TITLE;
 use super::diff_view;
+use super::git_view;
 use super::pane_chrome::{exited_overlay, pane_menu};
 use super::tab_bar;
 use super::widgets::{accent, muted};
@@ -37,6 +38,7 @@ pub struct Workspace<'a> {
     pub pool: &'a mut SessionPool,
     pub buffers: &'a mut Buffers,
     pub diffs: &'a mut DiffCache,
+    pub git_views: &'a mut crate::git_view_store::GitViewStore,
     pub history: &'a ClaudeHistory,
     pub drag: &'a FileDrag,
     pub pending_focus: &'a mut Option<Uuid>,
@@ -56,6 +58,10 @@ pub fn show(ui: &mut Ui, ws: &mut Workspace<'_>) {
         folder_drop(ui, ws.drag, card, ws.actions);
         return;
     };
+    if repo.git_view {
+        git_view::show(ui, ws, repo);
+        return;
+    }
     if repo.code_view {
         code_view::show(ui, ws, repo);
         return;
@@ -144,8 +150,14 @@ fn file_editor(ui: &mut Ui, ws: &mut Workspace<'_>, repo: &Repo, path: &Path, gr
     if shown.save {
         buffer.save(path);
     }
-    if let Some(Request::Definition { word, peek }) = shown.request {
-        ws.actions.push(Action::GoToDefinition { repo: repo.id, word, peek });
+    match shown.request {
+        Some(Request::Definition { word, peek }) => {
+            ws.actions.push(Action::GoToDefinition { repo: repo.id, word, peek });
+        }
+        Some(Request::OpenExternally { line, col }) => {
+            ws.actions.push(Action::OpenExternally { path: path.to_path_buf(), line, col });
+        }
+        None => {}
     }
 }
 
