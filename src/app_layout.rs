@@ -65,7 +65,7 @@ impl RepodeckApp {
                         .max_by_key(|l| l.reported_at),
                 };
                 let usage = (other_agent.unwrap_or(Agent::Claude), limits.as_ref(), context);
-                chrome::top_bar(ui, &self.state, status.as_deref(), &self.inbox, &self.pool, usage, actions)
+                chrome::top_bar(ui, &self.state, &self.inbox, &self.pool, usage, actions)
             });
 
         // Files, search and the library, on the right in every view under the top bar; ⌘B toggles

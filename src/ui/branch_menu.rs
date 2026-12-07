@@ -1,18 +1,17 @@
-//! The top bar's branch chip: shows the checked-out branch and, clicked, lists the repo's local
-//! branches to switch to, with a field to start a new one.
+//! The status bar's branch menu: lists the repo's local branches to switch to, with a field to
+//! start a new one.
 
 use std::sync::Arc;
 
 use eframe::egui::epaint::CubicBezierShape;
 use eframe::egui::{
-    Align, Button, Color32, CornerRadius, FontId, Key, Layout, Popup, PopupCloseBehavior, Rect, RectAlign,
-    Response, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, pos2, vec2,
+    Align, Button, Color32, Key, Layout, Popup, PopupCloseBehavior, Rect, RectAlign,
+    Response, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui, pos2, vec2,
 };
 
 use super::Action;
 use super::design::{SURFACE_PADDING, TEXT_BODY, TEXT_SECONDARY, empty_state, section_label, surface_frame};
 use super::sidebar::tab_status;
-use super::widgets::muted;
 use crate::agent_events::AgentStatus;
 use crate::git_branch;
 use crate::model::Repo;
@@ -22,12 +21,6 @@ const POPUP_WIDTH: f32 = 260.0;
 const MAX_HEIGHT: f32 = 320.0;
 
 type Branches = Arc<Result<Vec<String>, String>>;
-
-/// The branch chip with its switch menu.
-pub fn chip(ui: &mut Ui, repo: &Repo, branch: &str, pool: &SessionPool, actions: &mut Vec<Action>) {
-    let response = chip_button(ui, branch).on_hover_text("Switch branch");
-    switch_menu(ui, &response, RectAlign::BOTTOM_START, repo, branch, pool, actions);
-}
 
 /// The switch menu, opened by clicking `button` and placed against it by `align`.
 pub fn switch_menu(
@@ -104,26 +97,6 @@ pub fn switch_menu(
 fn working_agents(repo: &Repo, pool: &SessionPool) -> usize {
     let mid_turn = |s| matches!(s, AgentStatus::Working | AgentStatus::NeedsApproval);
     repo.tabs.iter().filter(|t| tab_status(t, pool).is_some_and(mid_turn)).count()
-}
-
-/// A quiet outlined pill, lit on hover: it labels the repo first and opens a menu second.
-fn chip_button(ui: &mut Ui, branch: &str) -> Response {
-    let color = ui.visuals().text_color().gamma_multiply(0.85);
-    let galley = ui.painter().layout_no_wrap(branch.to_string(), FontId::proportional(TEXT_SECONDARY), color);
-    let (pad, icon, gap) = (8.0, 12.0, 5.0);
-    let size = vec2(pad + icon + gap + galley.size().x + pad, 22.0);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    let painter = ui.painter();
-    if response.hovered() || Popup::is_id_open(ui.ctx(), Popup::default_response_id(&response)) {
-        painter.rect_filled(rect, CornerRadius::same(11), ui.visuals().widgets.hovered.weak_bg_fill);
-    }
-    let outline = Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color);
-    painter.rect_stroke(rect, CornerRadius::same(11), outline, StrokeKind::Inside);
-    super::design::focus_ring(ui, &response, 11);
-    let glyph = Rect::from_min_size(pos2(rect.left() + pad, rect.center().y - icon / 2.0), vec2(icon, icon));
-    branch_glyph(ui, glyph, muted(ui));
-    painter.galley(pos2(glyph.right() + gap, rect.center().y - galley.size().y / 2.0), galley, color);
-    response
 }
 
 /// Lucide's git-branch in a 12-point square: a trunk, two nodes, and a branch curving off it.

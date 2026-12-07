@@ -119,7 +119,7 @@ pub fn show(
         new_tab_menu::show(ui, state, repo, actions);
         right_aligned(ui, |ui| {
             ui.add_space(8.0);
-            history_menu::show(ui, repo, history, actions);
+            history_menu::show(ui, repo, history, pool, actions);
         });
     });
 }

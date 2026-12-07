@@ -115,6 +115,15 @@ impl SessionPool {
         Ok(self.sessions.get_mut(&id).expect("session inserted above"))
     }
 
+    /// Whether `pane` shows conversation `id`: an agent pane, which resumes it, or a shell where
+    /// Claude still runs it. A shell remembers the last conversation run in it after it ends.
+    pub fn holds_conversation(&self, pane: &Pane, id: &str) -> bool {
+        if pane.session.as_deref() != Some(id) {
+            return false;
+        }
+        pane.kind == PaneKind::Agent || self.get(pane.id).is_some_and(TerminalSession::is_agent)
+    }
+
     pub fn get(&self, pane: Uuid) -> Option<&TerminalSession> {
         self.sessions.get(&pane)
     }
@@ -174,5 +183,23 @@ impl SessionPool {
                 ctx.copy_text(text);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shell_no_longer_holds_the_conversation_that_ran_in_it() {
+        let pool = SessionPool::default();
+        let tab = crate::model::Tab::new(PaneKind::Shell);
+        let mut shell = tab.panes[0].clone();
+        shell.session = Some("abc".into());
+        assert!(!pool.holds_conversation(&shell, "abc"), "nothing runs in it");
+        let mut agent = shell.clone();
+        agent.kind = PaneKind::Agent;
+        assert!(pool.holds_conversation(&agent, "abc"), "an agent pane resumes it");
+        assert!(!pool.holds_conversation(&agent, "other"));
     }
 }

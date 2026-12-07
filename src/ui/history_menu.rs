@@ -10,6 +10,7 @@ use super::spinner::loading_spinner;
 use super::widgets::{AGENT, ago, icon_button_frame, muted};
 use crate::claude_history::{ClaudeHistory, Session};
 use crate::model::{Repo, now_secs};
+use crate::session_pool::SessionPool;
 
 const POPUP_WIDTH: f32 = 400.0;
 const ROW_HEIGHT: f32 = 40.0;
@@ -19,7 +20,7 @@ const MAX_ROWS: usize = 16;
 const DOT_STEPS: [u64; 7] = [16 << 10, 64 << 10, 256 << 10, 1 << 20, 4 << 20, 16 << 20, 64 << 20];
 
 /// Clock button that lists the repo's past Claude conversations; picking one resumes it in a tab.
-pub fn show(ui: &mut Ui, repo: &Repo, history: &ClaudeHistory, actions: &mut Vec<Action>) {
+pub fn show(ui: &mut Ui, repo: &Repo, history: &ClaudeHistory, pool: &SessionPool, actions: &mut Vec<Action>) {
     let button = clock_button(ui).on_hover_text("Claude conversation history");
     design::popup(ui, &button, POPUP_WIDTH, |ui| {
         design::section_label(ui, "Recent conversations");
@@ -43,7 +44,7 @@ pub fn show(ui: &mut Ui, repo: &Repo, history: &ClaudeHistory, actions: &mut Vec
                     ui,
                     |ui| {
                         for session in sessions.iter() {
-                            if session_row(ui, session, open_in(repo, &session.id), now).clicked() {
+                            if session_row(ui, session, open_in(repo, pool, &session.id), now).clicked() {
                                 actions.push(Action::ResumeSession {
                                     repo: repo.id,
                                     session: session.id.clone(),
@@ -69,8 +70,8 @@ enum Open {
     Here,
 }
 
-fn open_in(repo: &Repo, session: &str) -> Open {
-    let holds = |tab: &&crate::model::Tab| tab.panes.iter().any(|p| p.session.as_deref() == Some(session));
+fn open_in(repo: &Repo, pool: &SessionPool, session: &str) -> Open {
+    let holds = |tab: &&crate::model::Tab| tab.panes.iter().any(|p| pool.holds_conversation(p, session));
     match repo.tabs.iter().find(holds) {
         Some(tab) if repo.active_tab == Some(tab.id) => Open::Here,
         Some(_) => Open::Tab,

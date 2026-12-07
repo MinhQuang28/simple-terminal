@@ -39,7 +39,6 @@ pub fn window_drag_area(ui: &mut Ui, rect: Rect) {
 pub fn top_bar(
     ui: &mut Ui,
     state: &AppState,
-    status: Option<&GitStatus>,
     inbox: &Inbox,
     pool: &SessionPool,
     (agent, limits, context): (Agent, Option<&StatusLine>, Option<f64>),
@@ -55,10 +54,6 @@ pub fn top_bar(
             ui.label(RichText::new(&project.name).color(muted(ui)));
             ui.label(RichText::new("›").color(muted(ui)));
             ui.label(RichText::new(&repo.name).strong());
-            if let Some(status) = status {
-                ui.add_space(6.0);
-                branch_menu::chip(ui, repo, &status.branch, pool, actions);
-            }
         }
         right_aligned(ui, |ui| {
             ui.add_space(4.0);
