@@ -84,16 +84,7 @@ pub fn with_prefix(summary: &str, prefix: &str) -> String {
 }
 
 pub(super) fn co_author_menu(ui: &mut Ui, draft: &mut Draft, authors: &[String]) {
-    let accent = colors::accent(ui);
-    let response = ui
-        .horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.0;
-            icons::show(ui, Icon::UserPlus, 15.0, accent);
-            ui.label(RichText::new("Co-author").size(TEXT_SECONDARY).color(accent));
-            icons::show(ui, Icon::ChevronDown, 11.0, accent);
-        })
-        .response
-        .interact(Sense::click());
+    let response = co_author_button(ui);
     Popup::menu(&response).show(|ui| {
         if authors.is_empty() {
             ui.label(RichText::new("No other authors in recent history").color(colors::secondary(ui)));
@@ -104,4 +95,28 @@ pub(super) fn co_author_menu(ui: &mut Ui, draft: &mut Draft, authors: &[String])
             }
         }
     });
+}
+
+/// "Co-author ⌄" in an outlined pill, so it reads as the menu button it is.
+fn co_author_button(ui: &mut Ui) -> eframe::egui::Response {
+    let accent = colors::accent(ui);
+    let label = ui.painter().layout_no_wrap("Co-author".into(), FontId::proportional(TEXT_SECONDARY), accent);
+    let (icon, chevron, gap) = (15.0, 11.0, 4.0);
+    let width = spacing::S + icon + gap + label.size().x + gap + chevron + spacing::S;
+    let height = crate::ui::widgets::SMALL_PILL_HEIGHT;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let hovered = response.hovered() || Popup::is_id_open(ui.ctx(), Popup::default_response_id(&response));
+    let fill = if hovered { accent.gamma_multiply(0.12) } else { eframe::egui::Color32::TRANSPARENT };
+    let stroke = Stroke::new(1.0, accent.gamma_multiply(if hovered { 0.6 } else { 0.35 }));
+    ui.painter().rect(rect, CornerRadius::same((height / 2.0) as u8), fill, stroke, StrokeKind::Inside);
+    let mut x = rect.left() + spacing::S;
+    icons::paint(ui, Rect::from_center_size(eframe::egui::pos2(x + icon / 2.0, rect.center().y), vec2(icon, icon)), Icon::UserPlus, accent);
+    x += icon + gap;
+    let text_top = rect.center().y - label.size().y / 2.0;
+    let label_width = label.size().x;
+    ui.painter().galley(eframe::egui::pos2(x, text_top), label, accent);
+    x += label_width + gap;
+    let at = eframe::egui::pos2(x + chevron / 2.0, rect.center().y);
+    icons::paint(ui, Rect::from_center_size(at, vec2(chevron, chevron)), Icon::ChevronDown, accent);
+    response.on_hover_cursor(eframe::egui::CursorIcon::PointingHand)
 }

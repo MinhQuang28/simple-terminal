@@ -110,9 +110,10 @@ fn toast(ui: &mut Ui, area: Rect, repo: &Repo, state: &mut RepoGit, actions: &mu
             icons::show(ui, Icon::Clean, 16.0, git_colors(ui).added);
             ui.label(RichText::new(&undo.message).size(TEXT_BODY).strong());
             ui.separator();
-            let label = RichText::new(&undo.label).size(TEXT_BODY).strong().color(colors::accent(ui));
-            if ui.add(eframe::egui::Label::new(label).sense(eframe::egui::Sense::click())).clicked()
-                && state.busy.is_none()
+            // An outlined pill in the accent, so "Undo" reads as the action it is.
+            let accent = colors::accent(ui);
+            let undo_button = crate::ui::widgets::tinted_text_button(ui, &undo.label, TEXT_BODY, accent, accent);
+            if undo_button.clicked() && state.busy.is_none()
             {
                 actions.push(Action::Git { repo: repo.id, op: undo.op.clone() });
                 dismiss = true;

@@ -30,7 +30,8 @@ pub fn show(ui: &mut Ui, state: &AppState, repo: &Repo, sources: Sources<'_>, ac
     // panel snaps back to its minimum size and can't be resized.
     ui.expand_to_include_rect(area);
     let bar = area.with_max_y(area.top() + activity_bar::HEIGHT);
-    let mut bar_ui = ui.new_child(UiBuilder::new().max_rect(bar).layout(Layout::left_to_right(Align::Center)));
+    let mut bar_ui =
+        ui.new_child(UiBuilder::new().max_rect(bar).layout(Layout::left_to_right(Align::Center)));
     bar_ui.spacing_mut().item_spacing.x = 2.0;
     activity_bar::show(&mut bar_ui, panel, actions);
     ui.painter().hline(area.x_range(), bar.bottom(), Stroke::new(1.0, state.settings.theme.border()));
@@ -41,9 +42,10 @@ pub fn show(ui: &mut Ui, state: &AppState, repo: &Repo, sources: Sources<'_>, ac
         SidePanel::Files => explorer(ui, state, repo, tree, actions),
         SidePanel::Search => search_panel::show(ui, search, repo, actions),
         SidePanel::Library => {
-            ScrollArea::vertical().id_salt("library-panel").auto_shrink(false).show(ui, |ui| {
-                library_panel::show(ui, repo, &state.settings, library, actions)
-            });
+            ScrollArea::vertical()
+                .id_salt("library-panel")
+                .auto_shrink(false)
+                .show(ui, |ui| library_panel::show(ui, repo, &state.settings, library, actions));
         }
     }
 }

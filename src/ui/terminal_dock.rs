@@ -78,7 +78,8 @@ fn panel(ui: &mut Ui, ws: &mut Workspace<'_>, repo: &Repo) {
             ui.vertical_centered(|ui| {
                 ui.add_space(ui.available_height() / 3.0);
                 ui.label(RichText::new("No terminal in this repo yet").size(TEXT_SECONDARY).color(muted(ui)));
-                if ui.button("New terminal").clicked() {
+                ui.add_space(super::design::space::M);
+                if super::buttons::button(ui, "New terminal", super::buttons::Tone::Primary).clicked() {
                     ws.actions.push(Action::DockNewTerminal(repo.id));
                 }
             });

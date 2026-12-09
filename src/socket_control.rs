@@ -44,8 +44,7 @@ pub fn run_command(app: &mut RepodeckApp, name: &str, pane: Option<Uuid>) -> Res
     let pane_command = name.starts_with("pane.") && CODE_TAKES.iter().any(|taken| name.starts_with(taken));
     if pane_command && (app.code_view() || app.git_view()) {
         let view = if app.git_view() { "the Git view" } else { "a file tab" };
-        return Err(format!("{name} has no panes to act on in {view} (select a terminal tab first)"
-        ));
+        return Err(format!("{name} has no panes to act on in {view} (select a terminal tab first)"));
     }
     let actions = app.command_actions(name).unwrap_or_default();
     apply(app, actions);
@@ -121,10 +120,7 @@ pub fn code_open(app: &mut RepodeckApp, file: &str, line: &str, col: &str) -> Re
     }
     let repo = repo_at(app, file)?;
     let (line, col) = (line.parse().ok(), col.parse().ok());
-    apply(
-        app,
-        [Action::SelectRepo(repo), Action::OpenFileAt { repo, path, line, col }],
-    );
+    apply(app, [Action::SelectRepo(repo), Action::OpenFileAt { repo, path, line, col }]);
     Ok("ok".into())
 }
 

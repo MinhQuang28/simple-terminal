@@ -63,18 +63,18 @@ impl RepodeckApp {
                 if unsaved > 0 && !create {
                     let files = if unsaved == 1 { "file" } else { "files" };
                     let detail = format!("Save or revert {unsaved} unsaved {files} in this repo first.");
-                    crate::ui::toast::post(ctx, format!("Didn't switch to {branch}: {detail}"));
+                    crate::ui::toast::error(ctx, format!("Didn't switch to {branch}: {detail}"));
                     self.report_error(&format!("Didn't switch to {branch}"), detail);
                     return;
                 }
                 self.spawn_job("git-switch", move || {
                     let result = crate::git_branch::switch(&path, &branch, create);
                     Box::new(move |app: &mut RepodeckApp| match result {
-                        Ok(()) => crate::ui::toast::post(&app.ctx, format!("Switched to {branch}")),
+                        Ok(()) => crate::ui::toast::success(&app.ctx, format!("Switched to {branch}")),
                         Err(err) => {
                             // The click must answer where it was made; the inbox keeps the details.
                             let why = crate::git_branch::failure_summary(&err);
-                            crate::ui::toast::post(&app.ctx, format!("Couldn't switch to {branch}: {why}"));
+                            crate::ui::toast::error(&app.ctx, format!("Couldn't switch to {branch}: {why}"));
                             app.report_error(&format!("Couldn't switch to {branch}"), err);
                         }
                     })
@@ -206,18 +206,20 @@ impl RepodeckApp {
                 }
             }
             Action::OpenFile { repo, path } => self.open_file(repo, path),
-            Action::OpenFileAt { repo, path, line, col } => match external_editor::command(&self.state.settings) {
-                None => {
-                    self.open_file(repo, path);
-                    self.pending_goto = Some((line.unwrap_or(1) as usize, col.unwrap_or(1) as usize));
-                }
-                Some(command) => {
-                    if let Err(err) = external_editor::open(&command, &path, line, col) {
-                        self.report_error("Could not run the external editor", err);
+            Action::OpenFileAt { repo, path, line, col } => {
+                match external_editor::command(&self.state.settings) {
+                    None => {
+                        self.open_file(repo, path);
+                        self.pending_goto = Some((line.unwrap_or(1) as usize, col.unwrap_or(1) as usize));
                     }
-                    return;
+                    Some(command) => {
+                        if let Err(err) = external_editor::open(&command, &path, line, col) {
+                            self.report_error("Could not run the external editor", err);
+                        }
+                        return;
+                    }
                 }
-            },
+            }
             Action::OpenExternally { path, line, col } => {
                 match external_editor::command(&self.state.settings) {
                     Some(command) => {
@@ -407,7 +409,9 @@ impl RepodeckApp {
             }
             Action::OpenDiff { repo, path } => self.open_diff(repo, path),
             Action::SendToAgent { repo, text } => self.send_to_agent(repo, text),
-            Action::NewWorktreeAgent(repo) => self.create_worktree(repo, None, None, None, Some(PaneKind::Agent)),
+            Action::NewWorktreeAgent(repo) => {
+                self.create_worktree(repo, None, None, None, Some(PaneKind::Agent))
+            }
             Action::OpenNewWorktree(repo) => {
                 self.dialog = Some(Dialog::NewWorktree { repo, branch: String::new() });
                 return;

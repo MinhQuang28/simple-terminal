@@ -59,8 +59,9 @@ pub fn show(ui: &mut Ui, dialog: &mut QueueDialog, view: QueueView<'_>) -> Queue
     kit::actions_row(ui, |ui| {
         let label = if ahead { "Add to queue" } else { "Send now" };
         let ready = !dialog.draft.trim().is_empty();
-        let tone = if ready { Tone::Primary } else { Tone::Secondary };
-        if (kit::button(ui, label, tone).clicked() || entered) && ready {
+        // Dimmed and inert until there is a prompt.
+        let clicked = ui.add_enabled_ui(ready, |ui| kit::button(ui, label, Tone::Primary).clicked()).inner;
+        if (clicked || entered) && ready {
             outcome.submit = Some(std::mem::take(&mut dialog.draft).trim().to_string());
         }
         outcome.close = kit::button(ui, "Close", Tone::Secondary).clicked();

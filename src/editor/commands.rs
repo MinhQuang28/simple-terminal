@@ -27,9 +27,15 @@ impl EditorCommand {
 
 /// What a command asks of the app beyond the text.
 pub enum Request {
-    Definition { word: String, peek: bool },
+    Definition {
+        word: String,
+        peek: bool,
+    },
     /// One-based line and column of the cursor.
-    OpenExternally { line: u32, col: u32 },
+    OpenExternally {
+        line: u32,
+        col: u32,
+    },
 }
 
 /// Runs `command` on `text` with the cursor's selection `primary`.

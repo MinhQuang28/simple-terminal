@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use eframe::egui::{Color32, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2, vec2};
 
-/// Spinner frame interval. Each frame repaints the whole window (~1 ms); 30 Hz keeps a 0.9 s turn
-/// smooth (12° a step) at half a 60 Hz cost, while it is often the only thing waking the window.
-const SPINNER_FRAME: Duration = Duration::from_micros(1_000_000 / 30);
+/// Spinner frame interval. Each frame repaints the whole window (~1 ms); at 60 Hz a 0.9 s turn
+/// moves 6° a step, which reads as turning rather than ticking on high-refresh displays.
+const SPINNER_FRAME: Duration = Duration::from_micros(1_000_000 / 60);
 /// One full turn of the arc, in seconds, as Herdr spins it.
 const TURN_PERIOD: f64 = 0.9;
 

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use eframe::egui::{Label, Response, RichText, Stroke, Ui, vec2};
+use eframe::egui::{Label, RectAlign, Response, RichText, Stroke, Ui, vec2};
 
 use super::Action;
 use super::design::{self, TEXT_BODY, TEXT_SECONDARY};
@@ -31,10 +31,10 @@ const APPS: &[(&str, &str, &str, &str)] = &[
 /// The button and, while open, its popup for `repo`.
 pub fn show(ui: &mut Ui, repo: &Repo, actions: &mut Vec<Action>) {
     let response = button(ui).on_hover_text("Open this folder in…");
-    design::popup(ui, &response, WIDTH, |ui| {
-        ui.spacing_mut().item_spacing.y = 2.0;
+    design::menu(ui, &response, WIDTH, RectAlign::BOTTOM_END, |ui| {
         ui.horizontal(|ui| {
-            ui.add_space(6.0);
+            // In line with the labels of the rows below, inset by their row.
+            ui.add_space(12.0);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 ui.add(Label::new(RichText::new(&repo.name).size(TEXT_BODY).strong()).truncate());

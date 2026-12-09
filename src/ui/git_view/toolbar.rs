@@ -18,15 +18,21 @@ use crate::ui::design::TEXT_BODY;
 
 pub const HEIGHT: f32 = 30.0;
 
-pub(super) fn show(ui: &mut Ui, repo: &Repo, status: &GitStatus, state: &mut RepoGit, actions: &mut Vec<Action>) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        let mut index = state.tab as usize;
-        segmented(ui, &["Changes", "History"], &mut index);
-        state.tab = if index == 1 { GitTab::History } else { GitTab::Changes };
-        super::branch_button::show(ui, repo, &status.branch, &mut state.merge, actions);
-        sync_button(ui, repo, status, state.busy.as_deref(), actions);
-    });
+pub(super) fn show(
+    ui: &mut Ui,
+    repo: &Repo,
+    status: &GitStatus,
+    state: &mut RepoGit,
+    actions: &mut Vec<Action>,
+) {
+    // Straight into the bar's own row, one control high: a nested `horizontal` starts shorter
+    // than the controls and pushes them down, leaving more room above the row than below it.
+    ui.spacing_mut().item_spacing.x = crate::ui::design::space::S;
+    let mut index = state.tab as usize;
+    segmented(ui, &["Changes", "History"], &mut index);
+    state.tab = if index == 1 { GitTab::History } else { GitTab::Changes };
+    super::branch_button::show(ui, repo, &status.branch, &mut state.merge, actions);
+    sync_button(ui, repo, status, state.busy.as_deref(), actions);
 }
 
 /// A capsule of choices with the current one filled, like a segmented `Picker`.
@@ -49,31 +55,32 @@ pub(super) fn segmented(ui: &mut Ui, items: &[&str], current: &mut usize) {
             *current = index;
         }
         let r = CornerRadius::same(((HEIGHT - 6.0) / 2.0) as u8);
-        if index == *current {
-            ui.painter().rect_filled(cell, r, bar_hover(ui));
+        let on = index == *current;
+        if on {
+            ui.painter().rect_filled(cell, r, selected_fill(ui));
         } else if response.hovered() {
-            ui.painter().rect_filled(cell, r, colors::row_hover(ui));
+            ui.painter().rect_filled(cell, r, bar_hover(ui));
         }
-        ui.painter().text(
-            cell.center(),
-            Align2::CENTER_CENTER,
-            *item,
-            font.clone(),
-            ui.visuals().strong_text_color(),
-        );
+        // The picked view in full ink, the other muted until hovered, as in every switch.
+        let ink =
+            if on || response.hovered() { ui.visuals().strong_text_color() } else { colors::secondary(ui) };
+        ui.painter().text(cell.center(), Align2::CENTER_CENTER, *item, font.clone(), ink);
+        response.on_hover_cursor(eframe::egui::CursorIcon::PointingHand);
         x += width;
     }
 }
 
+/// The pill every toolbar control sits in: the raised fill of a secondary button, so the view
+/// switch, the branch and the sync button read as one row of the app's own buttons.
 pub(super) fn capsule(ui: &Ui, rect: Rect) {
     let radius = CornerRadius::same((rect.height() / 2.0) as u8);
-    ui.painter().rect(
-        rect,
-        radius,
-        colors::header_background(ui),
-        Stroke::new(1.0, separator(ui)),
-        StrokeKind::Inside,
-    );
+    ui.painter().rect(rect, radius, crate::ui::design::raised_fill(ui), Stroke::NONE, StrokeKind::Inside);
+}
+
+/// The picked segment, raised out of its capsule as in the app's other switches.
+fn selected_fill(ui: &Ui) -> eframe::egui::Color32 {
+    let visuals = ui.visuals();
+    visuals.window_fill.lerp_to_gamma(visuals.text_color(), 0.24)
 }
 
 /// The next step for the branch, with its icon.
@@ -144,7 +151,9 @@ fn sync_button(ui: &mut Ui, repo: &Repo, status: &GitStatus, busy: Option<&str>,
 }
 
 fn half(ui: &mut Ui, rect: Rect, repo: &Repo, name: &str) -> Response {
-    let response = ui.interact(rect, ui.scope_id().with((name, repo.id)), Sense::click());
+    let response = ui
+        .interact(rect, ui.scope_id().with((name, repo.id)), Sense::click())
+        .on_hover_cursor(eframe::egui::CursorIcon::PointingHand);
     if response.hovered() {
         ui.painter().rect_filled(
             rect.shrink(2.0),

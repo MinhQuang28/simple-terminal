@@ -38,7 +38,7 @@ impl RepodeckApp {
         }
         self.dirty = true;
         let noun = if panes == 1 { "pane" } else { "panes" };
-        toast::post(&self.ctx, format!("Saved layout “{name}” · {panes} {noun}"));
+        toast::success(&self.ctx, format!("Saved layout “{name}” · {panes} {noun}"));
     }
 
     /// What a repo shown with nothing running starts: its own saved layout, or the kind of tab

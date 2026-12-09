@@ -149,7 +149,8 @@ impl Theme {
         visuals.panel_fill = bg;
         visuals.window_fill = shift(self.background.color(), 0.04);
         visuals.window_corner_radius = egui::CornerRadius::same(12);
-        visuals.menu_corner_radius = egui::CornerRadius::same(10);
+        // Menus are floating surfaces like any popup: the same corners.
+        visuals.menu_corner_radius = egui::CornerRadius::same(crate::ui::design::RADIUS_SURFACE);
         let shadow =
             egui::Shadow { offset: [0, 6], blur: 24, spread: 0, color: Color32::from_black_alpha(90) };
         visuals.window_shadow = shadow;
@@ -191,7 +192,7 @@ impl Theme {
         ctx.data_mut(|d| d.insert_temp(egui::Id::unique(SUCCESS), self.success()));
         ctx.all_styles_mut(|style| {
             style.spacing.button_padding = egui::vec2(10.0, 4.0);
-            style.spacing.menu_margin = egui::Margin::same(6);
+            style.spacing.menu_margin = egui::Margin::same(crate::ui::design::MENU_PADDING);
         });
     }
 }

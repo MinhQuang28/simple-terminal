@@ -47,10 +47,10 @@ pub fn section(ui: &mut Ui, approvals: &[Approval], actions: &mut Vec<Action>) {
         .fill(warm.gamma_multiply(0.08))
         .stroke(Stroke::new(1.0, warm.gamma_multiply(0.35)))
         .corner_radius(CornerRadius::same(10))
-        .inner_margin(Margin::same(10))
+        .inner_margin(Margin::same(design::space::M as i8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 6.0;
+            ui.spacing_mut().item_spacing.y = design::space::S;
             let heading = format!("WAITING FOR APPROVAL · {}", approvals.len());
             ui.label(RichText::new(heading).size(TEXT_CAPTION).strong().color(warm));
             for (index, approval) in approvals.iter().enumerate() {
@@ -60,7 +60,6 @@ pub fn section(ui: &mut Ui, approvals: &[Approval], actions: &mut Vec<Action>) {
                 ui.push_id(approval.source.pane, |ui| approval_row(ui, approval, actions));
             }
         });
-    ui.add_space(4.0);
 }
 
 fn approval_row(ui: &mut Ui, approval: &Approval, actions: &mut Vec<Action>) {
@@ -80,7 +79,7 @@ fn approval_row(ui: &mut Ui, approval: &Approval, actions: &mut Vec<Action>) {
             ui.add(Label::new(request).truncate());
         });
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.spacing_mut().item_spacing.x = design::space::S;
         right_aligned(ui, |ui| {
             if button(ui, "Allow", Tone::Primary).on_hover_text("Allow once, as Enter would").clicked() {
                 actions.push(Action::AnswerApproval { pane, allow: true });

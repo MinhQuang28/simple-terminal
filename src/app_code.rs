@@ -16,7 +16,7 @@ impl RepodeckApp {
         self.spawn_job("definitions", move || {
             let found = definitions::find(&root, &word, current.as_deref());
             Box::new(move |app: &mut RepodeckApp| match (found.len(), peek) {
-                (0, _) => crate::ui::toast::post(&app.ctx, format!("No definition of {word} found")),
+                (0, _) => crate::ui::toast::info(&app.ctx, format!("No definition of {word} found")),
                 (1, false) => {
                     let place = &found[0];
                     app.open_file(repo_id, place.path.clone());
@@ -44,10 +44,10 @@ impl RepodeckApp {
                 Ok(formatted) if formatted == text => {}
                 Ok(formatted) => {
                     if !app.buffers.replace_text(&path, &text, formatted) {
-                        crate::ui::toast::post(&app.ctx, "The file changed while formatting; format again");
+                        crate::ui::toast::error(&app.ctx, "The file changed while formatting; format again");
                     }
                 }
-                Err(err) => crate::ui::toast::post(&app.ctx, err),
+                Err(err) => crate::ui::toast::error(&app.ctx, err),
             })
         });
     }

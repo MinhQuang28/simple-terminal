@@ -22,7 +22,7 @@ impl RepodeckApp {
         let pane = pane.or_else(|| self.terminal_pane(&self.ctx)).or_else(|| self.active_pane_id());
         let Some(pane) = pane else { return };
         if !self.is_agent_pane(pane) {
-            toast::post(&self.ctx, "Prompts queue up for agents: this pane isn't running one");
+            toast::info(&self.ctx, "Prompts queue up for agents: this pane isn't running one");
             return;
         }
         self.dialog = Some(Dialog::Queue(QueueDialog { pane, draft: String::new() }));
@@ -101,12 +101,16 @@ impl RepodeckApp {
                 None => {}
             }
         }
+        if sent + queued == 0 {
+            toast::error(ctx, "Nothing sent: none of the panes could take the prompt");
+            return false;
+        }
         let summary = match (sent, queued) {
             (s, 0) => format!("Sent to {s} {}", plural(s)),
             (0, q) => format!("Queued for {q} busy {}", plural(q)),
             (s, q) => format!("Sent to {s} {} · queued for {q}", plural(s)),
         };
-        toast::post(ctx, summary);
+        toast::success(ctx, summary);
         false
     }
 

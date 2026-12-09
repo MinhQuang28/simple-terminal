@@ -35,18 +35,18 @@ pub fn show(
     let mut open = true;
     let view_id = Id::unique("agents-overview-view");
     let mut view: View = ctx.data(|d| d.get_temp(view_id)).unwrap_or_default();
-    let frame = design::surface_frame(&ctx.global_style().visuals, 16);
+    let frame = design::surface_frame(&ctx.global_style().visuals, design::DIALOG_PADDING);
     let modal = Modal::new(Id::unique("agents-overview")).frame(frame).show(ctx, |ui| {
         ui.set_width(WIDTH);
-        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.spacing_mut().item_spacing.y = design::space::S;
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.spacing_mut().item_spacing.x = design::space::XS;
             for (label, which) in [("Agents", View::Agents), ("Repos", View::Repos)] {
                 if view_tab(ui, label, view == which).clicked() {
                     view = which;
                 }
             }
-            ui.add_space(10.0);
+            ui.add_space(design::space::S);
             let line = if view == View::Agents { summary(rows) } else { repos_summary(repos) };
             ui.label(RichText::new(line).size(TEXT_SECONDARY).color(muted(ui)));
             super::widgets::right_aligned(ui, |ui| {
@@ -58,7 +58,7 @@ pub fn show(
                 }
             });
         });
-        ui.add_space(2.0);
+        ui.add_space(design::space::XS);
         ScrollArea::vertical().max_height(LIST_HEIGHT).auto_shrink([false, true]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             match view {

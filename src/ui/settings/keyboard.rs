@@ -186,7 +186,7 @@ fn apply(ctx: &Context, keymap: &Keymap, command: &'static str, change: Change) 
     }
     if let Err(err) = next.save() {
         log::warn!("Couldn't write keys.json: {err}");
-        toast::post(ctx, format!("Couldn't save the keys: {err}"));
+        toast::error(ctx, format!("Couldn't save the keys: {err}"));
     }
     keymap_hint::install(next);
     #[cfg(target_os = "macos")]

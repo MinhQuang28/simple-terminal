@@ -37,11 +37,8 @@ fn the_right_panel_resizes_from_either_side_of_its_edge() {
                 .size_range(270.0..=900.0)
                 .frame(Frame::new().inner_margin(Margin { left: 10, right: 6, top: 0, bottom: 8 }))
                 .show(ui, |ui| {
-                    let sources = code_sidebar::Sources {
-                        tree: &mut tree,
-                        search: &mut search,
-                        library: &library,
-                    };
+                    let sources =
+                        code_sidebar::Sources { tree: &mut tree, search: &mut search, library: &library };
                     code_sidebar::show(ui, &state, &repo, sources, &mut actions)
                 });
             left = panel.response.rect.left();

@@ -1,10 +1,23 @@
-//! The design language every surface shares: one radius per role, one type scale, one popup
-//! frame, one way to show a shortcut or a section caption.
+//! The design language every surface shares: one spacing scale, one radius per role, one type
+//! scale, one padding per kind of surface, one way to show a shortcut or a section caption.
+//! Floating surfaces themselves (frames, popups, headers) live in [`super::surface`].
 
-use eframe::egui::{
-    Align, Color32, CornerRadius, FontId, Frame, Layout, Margin, Popup, PopupCloseBehavior, RectAlign,
-    Response, RichText, Sense, Shadow, Stroke, StrokeKind, Ui, Visuals, vec2,
-};
+use eframe::egui::{Color32, CornerRadius, FontId, Response, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+
+pub use super::surface::{header, menu, popup, segmented, surface_frame};
+
+/// The spacing scale, on a 4-point grid. Every gap, margin and padding in the chrome is one of
+/// these, so neighbouring surfaces line up and breathe alike.
+pub mod space {
+    /// Between a label and its note, or icon and text inside a control.
+    pub const XS: f32 = 4.0;
+    /// Between items of a group: rows, fields, buttons in a row.
+    pub const S: f32 = 8.0;
+    /// Between groups inside a surface.
+    pub const M: f32 = 12.0;
+    /// Inner padding of popups and cards; the ends of a button.
+    pub const L: f32 = 16.0;
+}
 
 /// Corner radius of floating surfaces: popups, dialogs, cards.
 pub const RADIUS_SURFACE: u8 = 12;
@@ -12,8 +25,13 @@ pub const RADIUS_SURFACE: u8 = 12;
 pub const RADIUS_ROW: u8 = 6;
 /// Corner radius of small marks inside a row: shortcut chips, checkboxes.
 pub const RADIUS_CHIP: u8 = 4;
-/// Inner padding of floating surfaces.
-pub const SURFACE_PADDING: i8 = 8;
+/// Inner padding of menus: lists of rows, whose own 6-point inset brings the text to
+/// `space::M` from the edge.
+pub const MENU_PADDING: i8 = 6;
+/// Inner padding of popups and cards anchored to a control: `space::L`.
+pub const POPUP_PADDING: i8 = 16;
+/// Inner padding of centered modal dialogs: a step more room than a popup, still on the grid.
+pub const DIALOG_PADDING: i8 = 20;
 /// Height of a single-line list row.
 pub const ROW_HEIGHT: f32 = 32.0;
 
@@ -62,63 +80,37 @@ pub fn selection_fill(ui: &Ui) -> Color32 {
     ui.visuals().hyperlink_color.gamma_multiply(0.22)
 }
 
-/// The frame of every floating surface, over the window fill with a hairline and soft shadow.
-pub fn surface_frame(visuals: &Visuals, padding: i8) -> Frame {
-    Frame::new()
-        .fill(visuals.window_fill)
-        .stroke(Stroke::new(1.0, visuals.text_color().gamma_multiply(0.12)))
-        .corner_radius(CornerRadius::same(RADIUS_SURFACE))
-        .inner_margin(Margin::same(padding))
-        .shadow(Shadow { offset: [0, 6], blur: 24, spread: 0, color: Color32::from_black_alpha(90) })
-}
-
-/// A popup anchored below `button`, `width` wide, in the shared surface frame. The popup lays
-/// its contents top-down whatever layout the button sits in, and closes on clicks outside.
-pub fn popup<R>(
-    ui: &Ui,
-    button: &Response,
-    width: f32,
-    add_contents: impl FnOnce(&mut Ui) -> R,
-) -> Option<R> {
-    Popup::from_toggle_button_response(button)
-        .align(RectAlign::BOTTOM_END)
-        .gap(6.0)
-        .layout(Layout::top_down(Align::Min))
-        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-        .frame(surface_frame(ui.visuals(), SURFACE_PADDING))
-        .width(width)
-        .show(|ui| {
-            ui.set_width(width - 2.0 * f32::from(SURFACE_PADDING));
-            ui.spacing_mut().item_spacing.y = 4.0;
-            add_contents(ui)
-        })
-        .map(|response| response.inner)
+/// A fill a step off the surface it sits on, for soft controls: secondary buttons, the track
+/// of a segmented control, icon tiles.
+pub fn raised_fill(ui: &Ui) -> Color32 {
+    let visuals = ui.visuals();
+    visuals.window_fill.lerp_to_gamma(visuals.text_color(), 0.10)
 }
 
 /// Uppercase caption introducing a group of rows.
 pub fn section_label(ui: &mut Ui, text: &str) {
     let color = ui.visuals().weak_text_color();
-    ui.add_space(6.0);
+    ui.add_space(space::XS);
     ui.label(RichText::new(text.to_uppercase()).size(TEXT_CAPTION).strong().color(color));
-    ui.add_space(2.0);
+    ui.add_space(space::XS / 2.0);
 }
 
 /// Hairline across the available width with breathing room around it.
 pub fn divider(ui: &mut Ui) {
-    ui.add_space(4.0);
+    ui.add_space(space::XS);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
     ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(1.0, hairline(ui)));
-    ui.add_space(4.0);
+    ui.add_space(space::XS);
 }
 
 /// Centered muted text for a list with nothing in it.
 pub fn empty_state(ui: &mut Ui, text: &str) {
-    ui.add_space(14.0);
+    ui.add_space(space::L);
     ui.vertical_centered(|ui| {
         let color = ui.visuals().weak_text_color();
         ui.label(RichText::new(text).size(TEXT_SECONDARY).color(color));
     });
-    ui.add_space(14.0);
+    ui.add_space(space::L);
 }
 
 /// A keyboard shortcut as a small outlined chip, e.g. "⇧⌘T".

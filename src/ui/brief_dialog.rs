@@ -59,8 +59,9 @@ pub fn show(ui: &mut Ui, dialog: &mut BriefDialog, place: &str) -> BriefOutcome 
     );
     kit::actions_row(ui, |ui| {
         let ready = !dialog.brief.is_empty();
-        let tone = if ready { Tone::Primary } else { Tone::Secondary };
-        if kit::button(ui, "Save and send to agent", tone).clicked() && ready {
+        // Dimmed and inert until the brief has something to send.
+        let send = ui.add_enabled_ui(ready, |ui| kit::button(ui, "Save and send to agent", Tone::Primary));
+        if send.inner.clicked() && ready {
             (outcome.save, outcome.send) = (true, true);
         }
         outcome.save |= kit::button(ui, "Save", Tone::Secondary).clicked();

@@ -17,7 +17,7 @@ use crate::git_plus::ops::GitOp;
 use crate::git_view_merge::MergeDialog;
 use crate::model::Repo;
 use crate::ui::Action;
-use crate::ui::design::{TEXT_BODY, TEXT_CAPTION, TEXT_SECONDARY, surface_frame};
+use crate::ui::design::{MENU_PADDING, TEXT_BODY, TEXT_CAPTION, TEXT_SECONDARY, surface_frame};
 
 const POPUP_WIDTH: f32 = 340.0;
 const LIST_HEIGHT: f32 = 340.0;
@@ -46,11 +46,12 @@ pub(super) fn show(
         .gap(6.0)
         .layout(Layout::top_down_justified(Align::Min))
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-        .frame(surface_frame(ui.visuals(), 10))
+        .frame(surface_frame(ui.visuals(), MENU_PADDING))
         .width(POPUP_WIDTH)
         .show(|ui| {
-            let list: Cached =
-                ui.data_mut(|d| d.get_temp_mut_or_insert_with(cache, || Arc::new(branches::list(&repo.path))).clone());
+            let list: Cached = ui.data_mut(|d| {
+                d.get_temp_mut_or_insert_with(cache, || Arc::new(branches::list(&repo.path))).clone()
+            });
             let mut filter = ui.data_mut(|d| d.get_temp::<String>(filter_id)).unwrap_or_default();
             let field = ui.add(
                 TextEdit::singleline(&mut filter)
@@ -74,7 +75,17 @@ pub(super) fn show(
             let current = list.current.clone().unwrap_or_else(|| branch.to_string());
             let name = filter.trim();
             let creatable = !name.is_empty() && !name.contains(' ') && !list.local.iter().any(|b| b == name);
-            if creatable && (row(ui, Icon::Plus, &format!("Create branch “{name}”"), Some(&format!("from {current}")), false).clicked() || entered) {
+            if creatable
+                && (row(
+                    ui,
+                    Icon::Plus,
+                    &format!("Create branch “{name}”"),
+                    Some(&format!("from {current}")),
+                    false,
+                )
+                .clicked()
+                    || entered)
+            {
                 actions.push(Action::SwitchBranch { repo: repo.id, branch: name.to_string(), create: true });
                 ui.close();
             }
@@ -91,12 +102,20 @@ pub(super) fn show(
                     let detail = is_current.then_some("current");
                     let response = row(ui, icon, name, detail, is_current);
                     if response.clicked() && !is_current {
-                        actions.push(Action::SwitchBranch { repo: repo.id, branch: name.clone(), create: false });
+                        actions.push(Action::SwitchBranch {
+                            repo: repo.id,
+                            branch: name.clone(),
+                            create: false,
+                        });
                         ui.close();
                     }
                     response.context_menu(|ui| {
                         if !is_current && ui.button(format!("Switch to {name}")).clicked() {
-                            actions.push(Action::SwitchBranch { repo: repo.id, branch: name.clone(), create: false });
+                            actions.push(Action::SwitchBranch {
+                                repo: repo.id,
+                                branch: name.clone(),
+                                create: false,
+                            });
                         }
                         branch_menu(ui, repo, name, &current, !is_current, merge, actions);
                     });
@@ -165,19 +184,22 @@ fn button(ui: &mut Ui, branch: &str) -> Response {
     let font = FontId::proportional(TEXT_BODY + 1.0);
     let ink = ui.visuals().strong_text_color();
     let text = ui.painter().layout_no_wrap(branch.to_string(), font, ink);
-    let width = 14.0 + 18.0 + 8.0 + text.size().x + 16.0;
+    // Icon, name, then a chevron that says it opens a menu.
+    let width = 14.0 + 18.0 + 8.0 + text.size().x + 8.0 + 12.0 + 12.0;
     let (rect, response) = ui.allocate_exact_size(vec2(width, HEIGHT), Sense::click());
     capsule(ui, rect);
     if response.hovered() || Popup::is_id_open(ui.ctx(), Popup::default_response_id(&response)) {
-        ui.painter().rect_filled(rect.shrink(1.0), (HEIGHT / 2.0) as u8, colors::row_hover(ui));
+        ui.painter().rect_filled(rect.shrink(2.0), ((HEIGHT - 4.0) / 2.0) as u8, colors::bar_hover(ui));
     }
+    let chevron = Rect::from_center_size(rect.right_center() - vec2(12.0 + 6.0, 0.0), vec2(12.0, 12.0));
+    icons::paint(ui, chevron, Icon::ChevronDown, colors::secondary(ui));
     let icon = Rect::from_center_size(rect.left_center() + vec2(14.0 + 9.0, 0.0), vec2(18.0, 18.0));
     icons::paint(ui, icon, Icon::Branch, ink);
     // Drawn twice a hair apart: egui has no semibold weight.
     let at = rect.left_center() + vec2(40.0, -text.size().y / 2.0);
     ui.painter().galley(at, text.clone(), ink);
     ui.painter().galley(at + vec2(0.4, 0.0), text, ink);
-    response.on_hover_text("Switch, create or merge branches")
+    response.on_hover_cursor(eframe::egui::CursorIcon::PointingHand)
 }
 
 fn header(ui: &mut Ui, title: &str) {
@@ -190,7 +212,7 @@ fn header(ui: &mut Ui, title: &str) {
 fn row(ui: &mut Ui, icon: Icon, title: &str, detail: Option<&str>, lit: bool) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
     if response.hovered() {
-        ui.painter().rect_filled(rect, 5.0, colors::row_hover(ui));
+        ui.painter().rect_filled(rect, crate::ui::design::RADIUS_ROW, colors::row_hover(ui));
     }
     let tint = if lit { colors::accent(ui) } else { colors::secondary(ui) };
     let glyph = Rect::from_center_size(rect.left_center() + vec2(14.0, 0.0), vec2(15.0, 15.0));

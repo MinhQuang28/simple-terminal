@@ -7,13 +7,11 @@ use eframe::egui::{
 };
 
 use super::Action;
-use super::design::{self, TEXT_BODY, TEXT_SECONDARY, TEXT_TITLE, hairline};
-use super::program_icon;
+use super::design::{self, TEXT_BODY, TEXT_SECONDARY, hairline};
 use super::widgets::{ago, glyph_button, icon_button_frame, muted, right_aligned};
 use crate::agent_launch::Agent;
 use crate::claude_status_line::{StatusLine, Window, duration, now};
 use crate::model::AppState;
-use crate::programs;
 
 const WIDTH: f32 = 320.0;
 const BAR_HEIGHT: f32 = 4.0;
@@ -56,20 +54,17 @@ fn contents(
     context: Option<f64>,
     actions: &mut Vec<Action>,
 ) {
-    ui.spacing_mut().item_spacing.y = 6.0;
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        program_icon::icon(ui, 16.0, programs::agent(agent));
-        ui.label(RichText::new(agent.label()).size(TEXT_TITLE).strong());
-        right_aligned(ui, |ui| {
-            // Only Claude can be asked; the others report as they work.
-            if agent == Agent::Claude && glyph_button(ui, "↻").on_hover_text("Ask Claude again").clicked() {
-                actions.push(Action::RefreshUsage);
-            }
-        });
-    });
     let now = now();
+    let updated = limits.map(|limits| {
+        format!("Updated {} ago", ago(limits.reported_at, now)).replace("now ago", "just now")
+    });
+    let title = format!("{} usage", agent.label());
+    design::header(ui, &title, Some(updated.as_deref().unwrap_or("Subscription limits")), |ui| {
+        // Only Claude can be asked; the others report as they work.
+        if agent == Agent::Claude && glyph_button(ui, "↻").on_hover_text("Ask Claude again").clicked() {
+            actions.push(Action::RefreshUsage);
+        }
+    });
     match limits {
         Some(limits) => {
             let windows = limits.windows();
@@ -85,7 +80,6 @@ fn contents(
             }
         }
         None => {
-            ui.add_space(8.0);
             let text = match agent {
                 Agent::Claude => "Asking Claude for your limits. They show for Pro and Max plans.",
                 _ => "No limits reported yet.",
@@ -96,11 +90,6 @@ fn contents(
     if let Some(context) = context {
         let amount = format!("{:.0}% left", left(context));
         bar_row(ui, state, "Context window", &amount, "This pane", context);
-    }
-    if let Some(limits) = limits {
-        design::divider(ui);
-        let updated = format!("Updated {} ago", ago(limits.reported_at, now)).replace("now ago", "just now");
-        ui.label(RichText::new(updated).color(muted(ui)).size(TEXT_SECONDARY));
     }
 }
 
@@ -147,19 +136,23 @@ fn dial(ui: &mut Ui, state: &AppState, window: &Window, now: u64) {
 /// A limit: "Label      85% left" over a track filled to what is left, with `note` under it.
 fn bar_row(ui: &mut Ui, state: &AppState, label: &str, amount: &str, note: &str, used: f64) {
     let color = level_color(state, used);
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(label).size(TEXT_BODY));
-        right_aligned(ui, |ui| ui.label(RichText::new(amount).size(TEXT_BODY).strong()));
+    // A group apart from its neighbours, its own lines close together.
+    ui.add_space(design::space::XS);
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = design::space::XS;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(label).size(TEXT_BODY));
+            right_aligned(ui, |ui| ui.label(RichText::new(amount).size(TEXT_BODY).strong()));
+        });
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), BAR_HEIGHT), Sense::hover());
+        let painter = ui.painter();
+        painter.rect_filled(rect, CornerRadius::same(2), ui.visuals().text_color().gamma_multiply(0.12));
+        let fill = rect.with_max_x(rect.left() + rect.width() * (left(used) / 100.0) as f32);
+        if fill.width() > 0.0 {
+            painter.rect_filled(fill, CornerRadius::same(2), color);
+        }
+        ui.label(RichText::new(note).color(muted(ui)).size(TEXT_SECONDARY));
     });
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), BAR_HEIGHT), Sense::hover());
-    let painter = ui.painter();
-    painter.rect_filled(rect, CornerRadius::same(2), ui.visuals().text_color().gamma_multiply(0.12));
-    let fill = rect.with_max_x(rect.left() + rect.width() * (left(used) / 100.0) as f32);
-    if fill.width() > 0.0 {
-        painter.rect_filled(fill, CornerRadius::same(2), color);
-    }
-    ui.label(RichText::new(note).color(muted(ui)).size(TEXT_SECONDARY));
 }
 
 fn level_color(state: &AppState, used: f64) -> Color32 {

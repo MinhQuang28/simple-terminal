@@ -1,12 +1,11 @@
-use eframe::egui::{
-    Align2, CornerRadius, FontId, Id, Response, RichText, ScrollArea, Sense, Shape, Stroke, Ui, pos2, vec2,
-};
+use eframe::egui::{Align2, FontId, Id, Response, ScrollArea, Shape, Stroke, Ui, pos2, vec2};
 
 use super::Action;
-use super::design::{self, RADIUS_ROW, TEXT_BADGE, TEXT_CAPTION, TEXT_SECONDARY, TEXT_TITLE};
-use super::inbox_approvals;
+use super::buttons::{Tone, button};
+use super::design::{self, TEXT_BADGE, TEXT_SECONDARY};
+use super::inbox_approvals::{self, Approval};
 use super::inbox_rows;
-use super::widgets::{AGENT, accent, icon_button_frame, muted, right_aligned, tag, text_button};
+use super::widgets::{AGENT, accent, icon_button_frame, right_aligned, text_button};
 use crate::inbox::{Inbox, Notice};
 use crate::model::AppState;
 use crate::model::now_secs;
@@ -34,32 +33,38 @@ pub fn bell(ui: &mut Ui, state: &AppState, inbox: &Inbox, pool: &SessionPool, ac
         eframe::egui::Popup::open_id(ui.ctx(), eframe::egui::Popup::default_response_id(&response));
     }
     let filter = Id::unique("inbox-unread-only");
-    design::popup(ui, &response, WIDTH, |ui| {
-        inbox_approvals::section(ui, &approvals, actions);
-        contents(ui, inbox, filter, actions);
-    });
+    design::popup(ui, &response, WIDTH, |ui| contents(ui, inbox, &approvals, filter, actions));
 }
 
-fn contents(ui: &mut Ui, inbox: &Inbox, filter: Id, actions: &mut Vec<Action>) {
+/// "3 new · 1 waiting for approval", or that nothing is.
+fn subtitle(unread: usize, waiting: usize) -> String {
+    let mut parts = Vec::new();
+    if unread > 0 {
+        parts.push(format!("{unread} new"));
+    }
+    if waiting > 0 {
+        parts.push(format!("{waiting} waiting for approval"));
+    }
+    if parts.is_empty() { "You're all caught up".into() } else { parts.join(" · ") }
+}
+
+fn contents(ui: &mut Ui, inbox: &Inbox, approvals: &[Approval], filter: Id, actions: &mut Vec<Action>) {
     let mut unread_only = ui.data(|d| d.get_temp(filter)).unwrap_or(false);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        ui.label(RichText::new("Notifications").strong().size(TEXT_TITLE));
-        if inbox.unread() > 0 {
-            tag(ui, &format!("{} new", inbox.unread()), accent(ui));
+    let unread = inbox.unread();
+    design::header(ui, "Notifications", Some(&subtitle(unread, approvals.len())), |ui| {
+        if unread > 0 && button(ui, "Mark all read", Tone::Secondary).clicked() {
+            actions.push(Action::MarkNoticesRead);
         }
-        right_aligned(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            // Laid out from the right: "Unread" last.
-            for (label, only) in [("Unread", true), ("All", false)] {
-                if segment(ui, label, unread_only == only).clicked() {
-                    unread_only = only;
-                    ui.data_mut(|d| d.insert_temp(filter, unread_only));
-                }
-            }
-        });
     });
-    ui.add_space(2.0);
+    inbox_approvals::section(ui, approvals, actions);
+    let total = inbox.notices().len();
+    if total > 0 {
+        let options = [("All", Some(total)), ("Unread", Some(unread))];
+        if let Some(picked) = design::segmented(ui, &options, usize::from(unread_only)) {
+            unread_only = picked == 1;
+            ui.data_mut(|d| d.insert_temp(filter, unread_only));
+        }
+    }
     let notices: Vec<&Notice> = inbox.notices().iter().rev().filter(|n| !unread_only || !n.read).collect();
     if notices.is_empty() {
         inbox_rows::empty(ui, unread_only);
@@ -80,34 +85,12 @@ fn contents(ui: &mut Ui, inbox: &Inbox, filter: Id, actions: &mut Vec<Action>) {
     }
     design::divider(ui);
     ui.horizontal(|ui| {
-        ui.add_enabled_ui(inbox.unread() > 0, |ui| {
-            if text_button(ui, "✓ Mark all read", TEXT_SECONDARY).clicked() {
-                actions.push(Action::MarkNoticesRead);
-            }
-        });
         right_aligned(ui, |ui| {
             if text_button(ui, "Clear all", TEXT_SECONDARY).clicked() {
                 actions.push(Action::ClearNotices);
             }
         });
     });
-}
-
-/// One half of the All / Unread switch.
-fn segment(ui: &mut Ui, label: &str, selected: bool) -> Response {
-    let color = if selected { ui.visuals().strong_text_color() } else { muted(ui) };
-    let text = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(TEXT_CAPTION), color);
-    let (rect, response) = ui.allocate_exact_size(text.size() + vec2(16.0, 8.0), Sense::click());
-    if selected || response.hovered() {
-        let fill = if selected {
-            ui.visuals().widgets.inactive.weak_bg_fill
-        } else {
-            ui.visuals().widgets.hovered.weak_bg_fill
-        };
-        ui.painter().rect_filled(rect, CornerRadius::same(RADIUS_ROW), fill);
-    }
-    ui.painter().galley(rect.center() - text.size() / 2.0, text, color);
-    response
 }
 
 /// Outlined bell, with a badge showing `unread` when non-zero; orange while an approval waits.
@@ -170,7 +153,7 @@ mod tests {
             ctx.data_mut(|d| d.insert_temp(filter, unread_only));
             let mut actions = Vec::new();
             let mut output = ctx.run_ui(RawInput::default(), |ui| {
-                CentralPanel::default().show(ui, |ui| contents(ui, &inbox, filter, &mut actions));
+                CentralPanel::default().show(ui, |ui| contents(ui, &inbox, &[], filter, &mut actions));
             });
             output.textures_delta.clear();
             output.shapes.len()

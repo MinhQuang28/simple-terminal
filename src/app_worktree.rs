@@ -136,7 +136,7 @@ impl RepodeckApp {
         let Some(repo) = self.state.repo(repo_id) else { return };
         let checkouts = worktree::list(&repo.path);
         if checkouts.is_empty() {
-            crate::ui::toast::post(&self.ctx, format!("{} is not a git repository", repo.name));
+            crate::ui::toast::error(&self.ctx, format!("{} is not a git repository", repo.name));
             return;
         }
         let repo_name = checkouts[0].path.file_name().map(|n| n.to_string_lossy().into_owned());

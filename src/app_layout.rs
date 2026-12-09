@@ -29,7 +29,9 @@ impl RepodeckApp {
             .default_size(270.0)
             .size_range(200.0..=600.0)
             .frame(sidebar_frame)
-            .show(ui, |ui| sidebar::show(ui, &self.state, &self.git, &self.prs, &self.pool, &self.drag, actions));
+            .show(ui, |ui| {
+                sidebar::show(ui, &self.state, &self.git, &self.prs, &self.pool, &self.drag, actions)
+            });
         let mut handles = vec![(panel.response.rect.right(), panel.response.rect, "sidebar")];
         let agent_status = self.active_status_line();
         let models = self.usage.models();
@@ -48,12 +50,7 @@ impl RepodeckApp {
         Panel::top("topbar")
             .exact_size(44.0)
             .show_separator_line(false)
-            .frame(Frame::new().fill(window_bg).inner_margin(Margin {
-                left: 6,
-                right: 6,
-                top: 0,
-                bottom: 0,
-            }))
+            .frame(Frame::new().fill(window_bg).inner_margin(Margin { left: 6, right: 6, top: 0, bottom: 0 }))
             .show(ui, |ui| {
                 let context = agent_status.as_ref().and_then(|s| s.context_percent);
                 // Whichever is newer: what Claude was asked directly, or an agent pane's report.
@@ -72,7 +69,8 @@ impl RepodeckApp {
         // them.
         let selected = self.state.selected_repo.and_then(|id| self.state.repo(id));
         if let Some(repo) = selected.filter(|_| self.state.show_code_panel) {
-            let frame = Frame::new().fill(window_bg).inner_margin(Margin { left: 6, right: 6, top: 0, bottom: 8 });
+            let frame =
+                Frame::new().fill(window_bg).inner_margin(Margin { left: 6, right: 6, top: 0, bottom: 8 });
             let panel = Panel::right("code-sidebar")
                 .resizable(true)
                 .show_separator_line(false)

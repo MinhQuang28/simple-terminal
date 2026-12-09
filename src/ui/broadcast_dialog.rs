@@ -62,9 +62,13 @@ pub fn show(
     let (field, entered) = kit::prompt_area(ui, &mut dialog.text, "Prompt or command…", 3);
     kit::focus_initially(ui, &field);
 
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
+    // One pill high, so the caption centers on the pills rather than riding above them.
+    let row = eframe::egui::vec2(ui.available_width(), super::widgets::SMALL_PILL_HEIGHT);
+    let layout = eframe::egui::Layout::left_to_right(eframe::egui::Align::Center);
+    ui.allocate_ui_with_layout(row, layout, |ui| {
+        ui.spacing_mut().item_spacing.x = super::design::space::XS;
         ui.label(RichText::new("Select").size(TEXT_CAPTION).color(muted(ui)));
+        ui.add_space(super::design::space::XS);
         if text_button(ui, "Agents here", TEXT_CAPTION).clicked() {
             dialog.selected = pick(targets, |t| t.agent && t.nearby);
         }
@@ -94,12 +98,14 @@ pub fn show(
         .count();
     kit::actions_row(ui, |ui| {
         let label = match count {
+            0 => "Send".to_string(),
             1 => "Send to 1 pane".to_string(),
             n => format!("Send to {n} panes"),
         };
         let ready = count > 0 && !dialog.text.trim().is_empty();
-        let tone = if ready { Tone::Primary } else { Tone::Secondary };
-        if (kit::button(ui, &label, tone).clicked() || entered) && ready {
+        // Dimmed and inert until there is something to send and somewhere to send it.
+        let clicked = ui.add_enabled_ui(ready, |ui| kit::button(ui, &label, Tone::Primary).clicked()).inner;
+        if (clicked || entered) && ready {
             let panes = targets.iter().map(|t| t.pane).filter(|p| dialog.selected.contains(p)).collect();
             outcome.send = Some((dialog.text.trim().to_string(), panes));
         }

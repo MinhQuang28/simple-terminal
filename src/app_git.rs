@@ -20,10 +20,17 @@ impl RepodeckApp {
         });
         self.spawn_job("git-view-op", move || {
             let outcome = ops::run(&path, op);
+            // A merge that stopped on conflicts reports in its message, but didn't finish.
+            let stopped = crate::git_plus::conflict::in_progress(&path).is_some();
             Box::new(move |app: &mut RepodeckApp| {
                 // With an Undo, the Git view's own toast carries the message.
                 if let (Some(message), None) = (&outcome.message, &outcome.undo) {
-                    crate::ui::toast::post(&app.ctx, message.clone());
+                    // Done in part (committed, then the push failed) or stopped: not a success.
+                    if outcome.error.is_some() || stopped {
+                        crate::ui::toast::info(&app.ctx, message.clone());
+                    } else {
+                        crate::ui::toast::success(&app.ctx, message.clone());
+                    }
                 }
                 if let Some(error) = &outcome.error {
                     log::warn!("{}: {}", error.title, error.detail);

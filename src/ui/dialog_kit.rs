@@ -2,27 +2,20 @@
 //! the actions right-aligned, the default one filled in the accent color.
 
 use eframe::egui::{
-    Align, Align2, Color32, Context, CornerRadius, FontId, Id, Key, Layout, Modal, ModalResponse, Rect,
-    Response, RichText, Sense, Stroke, StrokeKind, TextEdit, Ui, vec2,
+    Align, Align2, Context, CornerRadius, FontId, Id, Key, Layout, Modal, ModalResponse, Rect, Response,
+    RichText, Sense, Stroke, StrokeKind, TextEdit, Ui, Vec2, vec2,
 };
 
-use super::design::{self, RADIUS_CHIP, RADIUS_ROW, TEXT_BODY, TEXT_SECONDARY, TEXT_TITLE, on_color};
+use super::buttons::BUTTON_HEIGHT;
+pub use super::buttons::{Tone, button};
+use super::design::{
+    self, DIALOG_PADDING, RADIUS_CHIP, TEXT_BODY, TEXT_SECONDARY, TEXT_TITLE, on_color, space,
+};
 use super::widgets::{accent, muted};
 
 const WIDTH: f32 = 400.0;
-const BUTTON_HEIGHT: f32 = 30.0;
-const DESTRUCTIVE: Color32 = Color32::from_rgb(0xd9, 0x4b, 0x45);
-
-/// How an action button is filled.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Tone {
-    /// The accent-filled default action.
-    Primary,
-    /// Flat, for alternatives such as "Don't save".
-    Secondary,
-    /// Red-filled, for actions that delete something.
-    Destructive,
-}
+/// Inner margin of text fields, so their text sits where a button's label does.
+const FIELD_MARGIN: Vec2 = vec2(10.0, 7.0);
 
 /// What the footer's buttons reported this frame.
 #[derive(Default)]
@@ -34,10 +27,10 @@ pub struct Footer {
 
 /// Shows a centered modal with the dialog frame; `Esc` and clicks outside ask to close it.
 pub fn modal<R>(ctx: &Context, add_contents: impl FnOnce(&mut Ui) -> R) -> ModalResponse<R> {
-    let frame = design::surface_frame(&ctx.global_style().visuals, 24);
+    let frame = design::surface_frame(&ctx.global_style().visuals, DIALOG_PADDING);
     Modal::new(Id::unique("repodeck-dialog")).frame(frame).show(ctx, |ui| {
         ui.set_width(WIDTH);
-        ui.spacing_mut().item_spacing.y = 8.0;
+        ui.spacing_mut().item_spacing.y = space::S;
         add_contents(ui)
     })
 }
@@ -58,7 +51,7 @@ pub fn field(ui: &mut Ui, value: &mut String, hint: &str, code: bool) -> Respons
     let edit = TextEdit::singleline(value)
         .hint_text(hint)
         .font(font)
-        .margin(vec2(10.0, 7.0))
+        .margin(FIELD_MARGIN)
         .desired_width(f32::INFINITY);
     ui.add(edit)
 }
@@ -76,7 +69,7 @@ pub fn text_area(ui: &mut Ui, value: &mut String, hint: &str, rows: usize) -> Re
     let edit = TextEdit::multiline(value)
         .hint_text(hint)
         .font(FontId::proportional(TEXT_BODY))
-        .margin(vec2(10.0, 7.0))
+        .margin(FIELD_MARGIN)
         .desired_rows(rows)
         .desired_width(f32::INFINITY);
     ui.add(edit)
@@ -99,7 +92,7 @@ pub fn prompt_area(ui: &mut Ui, value: &mut String, hint: &str, rows: usize) -> 
         .id(id)
         .hint_text(hint)
         .font(FontId::proportional(TEXT_BODY))
-        .margin(vec2(10.0, 7.0))
+        .margin(FIELD_MARGIN)
         .desired_rows(rows)
         .desired_width(f32::INFINITY);
     (ui.add(edit), submitted)
@@ -127,41 +120,13 @@ pub fn footer(ui: &mut Ui, actions: &[(&str, Tone)], enter_submits: bool) -> Foo
 /// a plain right-to-left layout would take all the height the modal could grow to and center
 /// its buttons in it.
 pub fn actions_row<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.add_space(12.0);
+    ui.add_space(space::M);
     let size = vec2(ui.available_width(), BUTTON_HEIGHT);
     ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.spacing_mut().item_spacing.x = space::S;
         add_contents(ui)
     })
     .inner
-}
-
-/// A pill button filled by `tone`, brightening on hover.
-pub fn button(ui: &mut Ui, label: &str, tone: Tone) -> Response {
-    let visuals = ui.visuals().clone();
-    let (fill, text, stroke) = match tone {
-        Tone::Primary => (accent(ui), design::on_color(accent(ui)), Stroke::NONE),
-        Tone::Destructive => (DESTRUCTIVE, Color32::WHITE, Stroke::NONE),
-        Tone::Secondary => (
-            visuals.widgets.inactive.weak_bg_fill,
-            visuals.text_color(),
-            Stroke::new(1.0, visuals.widgets.noninteractive.bg_stroke.color),
-        ),
-    };
-    let galley = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(TEXT_BODY), text);
-    let size = vec2(galley.size().x + 28.0, BUTTON_HEIGHT);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    let fill = if response.is_pointer_button_down_on() {
-        fill.lerp_to_gamma(Color32::BLACK, 0.12)
-    } else if response.hovered() {
-        fill.lerp_to_gamma(Color32::WHITE, 0.08)
-    } else {
-        fill
-    };
-    ui.painter().rect(rect, CornerRadius::same(RADIUS_ROW), fill, stroke, StrokeKind::Inside);
-    design::focus_ring(ui, &response, RADIUS_ROW);
-    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, text);
-    response.on_hover_cursor(eframe::egui::CursorIcon::PointingHand)
 }
 
 /// A checkbox with its label, the box outlined so it reads on the dialog, filled in the accent

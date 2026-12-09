@@ -21,18 +21,14 @@ pub struct PermissionsDialog {
 /// Returns whether the dialog stays open.
 pub fn show(ctx: &Context, dialog: &PermissionsDialog, actions: &mut Vec<Action>) -> bool {
     let mut open = true;
-    let frame = design::surface_frame(&ctx.global_style().visuals, 16);
+    let frame = design::surface_frame(&ctx.global_style().visuals, design::DIALOG_PADDING);
     let modal = Modal::new(Id::unique("agent-permissions")).frame(frame).show(ctx, |ui| {
         ui.set_width(WIDTH);
-        ui.spacing_mut().item_spacing.y = 6.0;
-        ui.horizontal(|ui| {
-            let title = format!("Agent permissions · {}", dialog.repo_name);
-            ui.label(RichText::new(title).size(design::TEXT_TITLE).strong());
-            right_aligned(ui, |ui| {
-                if glyph_button(ui, "×").on_hover_text("Close").clicked() {
-                    open = false;
-                }
-            });
+        ui.spacing_mut().item_spacing.y = design::space::S;
+        design::header(ui, "Agent permissions", Some(&dialog.repo_name), |ui| {
+            if glyph_button(ui, "×").on_hover_text("Close").clicked() {
+                open = false;
+            }
         });
         ScrollArea::vertical().max_height(480.0).auto_shrink([false, true]).show(ui, |ui| {
             for (index, rules) in dialog.rules.iter().enumerate() {

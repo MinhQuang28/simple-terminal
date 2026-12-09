@@ -12,7 +12,7 @@ use super::widgets::{accent, muted, row_sized};
 use crate::definitions::{Definition, Peek};
 
 pub fn show(ctx: &Context, peek: &Peek, actions: &mut Vec<Action>) {
-    let frame = design::surface_frame(&ctx.global_style().visuals, 12);
+    let frame = design::surface_frame(&ctx.global_style().visuals, design::POPUP_PADDING);
     let width = (ctx.content_rect().width() * 0.6).max(420.0);
     let modal = Modal::new(Id::unique("definition-peek")).frame(frame).show(ctx, |ui| {
         ui.set_width(width);
@@ -25,11 +25,11 @@ pub fn show(ctx: &Context, peek: &Peek, actions: &mut Vec<Action>) {
             ui.label(RichText::new(&peek.word).monospace().strong());
             ui.label(RichText::new(count).color(muted(ui)).size(TEXT_SECONDARY));
         });
-        ui.add_space(8.0);
+        ui.add_space(design::space::S);
         ScrollArea::vertical().max_height(ctx.content_rect().height() * 0.6).show(ui, |ui| {
             for definition in &peek.found {
                 entry(ui, peek, definition, actions);
-                ui.add_space(6.0);
+                ui.add_space(design::space::S);
             }
         });
     });

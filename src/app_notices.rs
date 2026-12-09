@@ -48,7 +48,11 @@ impl RepodeckApp {
                 Report::Command(finished) => {
                     let ok = finished.exit_code == 0;
                     let outcome = if ok { "finished" } else { "failed" };
-                    let label = format!("Command {outcome} in {}s", finished.duration.as_secs());
+                    // "in 45s", then "in 12m", "in 1h 5m": never thousands of seconds.
+                    let secs = finished.duration.as_secs();
+                    let took =
+                        if secs < 60 { format!("{secs}s") } else { crate::claude_status_line::duration(secs) };
+                    let label = format!("Command {outcome} in {took}");
                     let status = if ok { AgentStatus::Done } else { AgentStatus::Error };
                     (status, label, finished.command)
                 }

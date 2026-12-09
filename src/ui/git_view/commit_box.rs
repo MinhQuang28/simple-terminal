@@ -109,15 +109,24 @@ fn commit_buttons(ui: &mut Ui, repo: &Repo, title: &str, enabled: bool) -> (Resp
     let more = rect.with_min_x(main.right() + spacing::XS);
     let main_response = ui.interact(main, Id::unique(("git-commit", repo.id)), Sense::click());
     let more_response = ui.interact(more, Id::unique(("git-commit-more", repo.id)), Sense::click());
+    // Dimmed accent while it can't commit, as every disabled primary action is.
+    let accent = colors::accent(ui);
     let paint = |rect: Rect, hovered: bool| {
-        let fill = if enabled { colors::accent(ui) } else { colors::header_background(ui) };
+        let fill = if enabled { accent } else { accent.gamma_multiply(0.35) };
         let fill =
-            if enabled && hovered { fill.lerp_to_gamma(eframe::egui::Color32::WHITE, 0.08) } else { fill };
+            if enabled && hovered { fill.lerp_to_gamma(eframe::egui::Color32::WHITE, 0.10) } else { fill };
         ui.painter().rect_filled(rect, CornerRadius::same(16), fill);
     };
     paint(main, main_response.hovered());
     paint(more, more_response.hovered());
-    let ink = if enabled { crate::ui::design::on_color(colors::accent(ui)) } else { colors::secondary(ui) };
+    let ink = crate::ui::design::on_color(accent);
+    let ink = if enabled { ink } else { ink.gamma_multiply(0.55) };
+    let (main_response, more_response) = if enabled {
+        let pointer = eframe::egui::CursorIcon::PointingHand;
+        (main_response.on_hover_cursor(pointer), more_response.on_hover_cursor(pointer))
+    } else {
+        (main_response, more_response)
+    };
     ui.painter().text(main.center(), Align2::CENTER_CENTER, title, FontId::proportional(TEXT_BODY), ink);
     icons::paint(ui, Rect::from_center_size(more.center(), vec2(14.0, 14.0)), Icon::ChevronDown, ink);
     (main_response, more_response)

@@ -1,5 +1,5 @@
 use eframe::egui::{
-    Align, CornerRadius, Label, Layout, Popup, Response, RichText, ScrollArea, Sense, Stroke, Ui, UiBuilder,
+    Align, CornerRadius, Label, Layout, Popup, RectAlign, Response, RichText, ScrollArea, Sense, Stroke, Ui, UiBuilder,
     pos2, vec2,
 };
 
@@ -20,9 +20,15 @@ const MAX_ROWS: usize = 16;
 const DOT_STEPS: [u64; 7] = [16 << 10, 64 << 10, 256 << 10, 1 << 20, 4 << 20, 16 << 20, 64 << 20];
 
 /// Clock button that lists the repo's past Claude conversations; picking one resumes it in a tab.
-pub fn show(ui: &mut Ui, repo: &Repo, history: &ClaudeHistory, pool: &SessionPool, actions: &mut Vec<Action>) {
+pub fn show(
+    ui: &mut Ui,
+    repo: &Repo,
+    history: &ClaudeHistory,
+    pool: &SessionPool,
+    actions: &mut Vec<Action>,
+) {
     let button = clock_button(ui).on_hover_text("Claude conversation history");
-    design::popup(ui, &button, POPUP_WIDTH, |ui| {
+    design::menu(ui, &button, POPUP_WIDTH, RectAlign::BOTTOM_END, |ui| {
         design::section_label(ui, "Recent conversations");
         match history.sessions(&repo.path) {
             None => {

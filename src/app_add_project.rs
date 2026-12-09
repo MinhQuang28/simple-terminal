@@ -23,13 +23,13 @@ impl RepodeckApp {
             ProjectSource::Clone { url, parent } => {
                 let Some(repo) = clone_name(&url).map(str::to_string) else { return };
                 let path = parent.join(&repo);
-                toast::post(&self.ctx, format!("Cloning {repo}…"));
+                toast::info(&self.ctx, format!("Cloning {repo}…"));
                 self.spawn_job("git-clone", move || {
                     let result = git(&parent, &["clone", "--", &url, &repo]);
                     Box::new(move |app: &mut RepodeckApp| match result {
                         Ok(()) => {
                             app.open_project(name, &path);
-                            toast::post(&app.ctx, format!("Cloned {repo}"));
+                            toast::success(&app.ctx, format!("Cloned {repo}"));
                         }
                         Err(err) => app.project_failed(&format!("Couldn't clone {repo}"), err),
                     })
@@ -58,7 +58,7 @@ impl RepodeckApp {
     /// Answers where the click was made; the inbox keeps git's full message.
     fn project_failed(&mut self, title: &str, detail: String) {
         let why = detail.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or_default();
-        toast::post(&self.ctx, format!("{title}: {why}"));
+        toast::error(&self.ctx, format!("{title}: {why}"));
         self.report_error(title, detail);
     }
 }

@@ -5,12 +5,12 @@ use std::sync::Arc;
 
 use eframe::egui::epaint::CubicBezierShape;
 use eframe::egui::{
-    Align, Button, Color32, Key, Layout, Popup, PopupCloseBehavior, Rect, RectAlign,
-    Response, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui, pos2, vec2,
+    Align, Button, Color32, Key, Layout, Popup, PopupCloseBehavior, Rect, RectAlign, Response, RichText,
+    ScrollArea, Sense, Stroke, TextEdit, Ui, pos2, vec2,
 };
 
 use super::Action;
-use super::design::{SURFACE_PADDING, TEXT_BODY, TEXT_SECONDARY, empty_state, section_label, surface_frame};
+use super::design::{MENU_PADDING, TEXT_BODY, TEXT_SECONDARY, empty_state, section_label, surface_frame};
 use super::sidebar::tab_status;
 use crate::agent_events::AgentStatus;
 use crate::git_branch;
@@ -48,7 +48,7 @@ pub fn switch_menu(
         .gap(6.0)
         .layout(Layout::top_down_justified(Align::Min))
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-        .frame(surface_frame(ui.visuals(), SURFACE_PADDING))
+        .frame(surface_frame(ui.visuals(), MENU_PADDING))
         .width(POPUP_WIDTH)
         .show(|ui| {
             section_label(ui, "Switch branch");

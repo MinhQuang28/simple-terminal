@@ -100,16 +100,19 @@ pub fn exited_overlay(
     pane: Uuid,
     actions: &mut Vec<Action>,
 ) {
-    let bar = Rect::from_min_max(rect.left_bottom() - vec2(0.0, 34.0), rect.right_bottom());
+    // A button's height with `space::S` above and below it.
+    let height = super::buttons::BUTTON_HEIGHT + 2.0 * super::design::space::S;
+    let bar = Rect::from_min_max(rect.left_bottom() - vec2(0.0, height), rect.right_bottom());
     ui.painter().rect_filled(bar, 0.0, Color32::from_black_alpha(200));
     let mut bar_ui =
-        ui.new_child(UiBuilder::new().max_rect(bar.shrink(6.0)).layout(Layout::left_to_right(Align::Center)));
+        ui.new_child(UiBuilder::new().max_rect(bar.shrink(super::design::space::S)).layout(Layout::left_to_right(Align::Center)));
     // Buttons first, from the right, so a long message truncates to the space they leave.
     bar_ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        if ui.button("Close").clicked() {
+        ui.spacing_mut().item_spacing.x = super::design::space::S;
+        if super::buttons::button(ui, "Close", super::buttons::Tone::Secondary).clicked() {
             actions.push(Action::ClosePane { tab, pane });
         }
-        if ui.button("Restart").clicked() {
+        if super::buttons::button(ui, "Restart", super::buttons::Tone::Primary).clicked() {
             actions.push(Action::RestartPane(pane));
         }
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {

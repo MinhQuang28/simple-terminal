@@ -83,11 +83,11 @@ pub struct SearchOutcome {
 
 pub fn show(ctx: &Context, search: &mut TerminalSearch) -> SearchOutcome {
     let mut outcome = SearchOutcome::default();
-    let frame = design::surface_frame(&ctx.global_style().visuals, 16);
+    let frame = design::surface_frame(&ctx.global_style().visuals, design::DIALOG_PADDING);
     let modal = Modal::new(Id::unique("terminal-search")).frame(frame).show(ctx, |ui| {
         ui.set_width(WIDTH);
-        ui.spacing_mut().item_spacing.y = 8.0;
-        ui.label(RichText::new("Search all terminals").size(design::TEXT_TITLE).strong());
+        ui.spacing_mut().item_spacing.y = design::space::S;
+        design::header(ui, "Search all terminals", None, |_| {});
         let count = search.count();
         let status = match (&search.error, count) {
             (Some(_), _) => "Invalid pattern".to_string(),

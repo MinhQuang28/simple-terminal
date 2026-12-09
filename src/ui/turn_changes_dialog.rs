@@ -25,17 +25,14 @@ pub fn show(
     actions: &mut Vec<Action>,
 ) -> bool {
     let mut open = true;
-    let frame = design::surface_frame(&ctx.global_style().visuals, 16);
+    let frame = design::surface_frame(&ctx.global_style().visuals, design::DIALOG_PADDING);
     let modal = Modal::new(Id::unique("turn-changes")).frame(frame).show(ctx, |ui| {
         ui.set_width(WIDTH);
-        ui.spacing_mut().item_spacing.y = 6.0;
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("Last turn · {title}")).size(design::TEXT_TITLE).strong());
-            right_aligned(ui, |ui| {
-                if glyph_button(ui, "×").on_hover_text("Close").clicked() {
-                    open = false;
-                }
-            });
+        ui.spacing_mut().item_spacing.y = design::space::S;
+        design::header(ui, "Last turn", Some(title), |ui| {
+            if glyph_button(ui, "×").on_hover_text("Close").clicked() {
+                open = false;
+            }
         });
         let Some(summary) = summary else {
             empty_state(ui, "No finished turn yet — its changes show here once the agent is done");

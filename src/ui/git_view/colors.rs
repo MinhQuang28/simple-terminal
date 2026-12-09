@@ -96,12 +96,8 @@ pub fn accent(ui: &Ui) -> Color32 {
 }
 
 /// Spacing (4-point grid) and corner radii from Git Plus's `theme.swift`.
-pub mod spacing {
-    pub const XS: f32 = 4.0;
-    pub const S: f32 = 8.0;
-    pub const M: f32 = 12.0;
-    pub const L: f32 = 16.0;
-}
+/// The app-wide spacing scale.
+pub use crate::ui::design::space as spacing;
 
 pub mod radius {
     pub const S: u8 = 6;

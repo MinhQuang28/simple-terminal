@@ -115,11 +115,12 @@ pub fn list(
             let label = if count == 1 { "1 comment".to_string() } else { format!("{count} comments") };
             ui.label(RichText::new(label).strong().size(TEXT_SECONDARY));
             right_aligned(ui, |ui| {
-                if ui.button("Send comments to Claude").clicked() {
+                ui.spacing_mut().item_spacing.x = super::design::space::S;
+                if kit::button(ui, "Send comments to Claude", Tone::Primary).clicked() {
                     actions.push(Action::SendToAgent { repo, text: prompt(relative, &lines, comments) });
                     comments.clear();
                 }
-                if ui.button("Clear").clicked() {
+                if kit::button(ui, "Clear", Tone::Secondary).clicked() {
                     comments.clear();
                 }
             });

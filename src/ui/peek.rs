@@ -21,13 +21,13 @@ pub fn show(ctx: &Context, state: &AppState, pool: &mut SessionPool, pane: Uuid,
         actions.push(Action::ClosePeek);
         return;
     };
-    let frame = design::surface_frame(&ctx.global_style().visuals, 12);
+    let frame = design::surface_frame(&ctx.global_style().visuals, design::POPUP_PADDING);
     let size = ctx.content_rect().size() * COVER;
     let modal = Modal::new(Id::unique("peek")).frame(frame).show(ctx, |ui| {
         ui.set_min_size(size);
         ui.set_max_size(size);
         header(ui, repo, tab, pool, pane.id, actions);
-        ui.add_space(8.0);
+        ui.add_space(design::space::M);
         let (rect, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
         let cwd = pane.cwd.as_deref().unwrap_or(&repo.path);
         match pool.get_or_spawn(pane, cwd, &state.settings, ui.ctx()) {
@@ -45,7 +45,7 @@ pub fn show(ctx: &Context, state: &AppState, pool: &mut SessionPool, pane: Uuid,
 fn header(ui: &mut Ui, repo: &Repo, tab: &Tab, pool: &SessionPool, pane: Uuid, actions: &mut Vec<Action>) {
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
+            ui.spacing_mut().item_spacing.x = design::space::S;
             if button(ui, "Close", Tone::Secondary).clicked() {
                 actions.push(Action::ClosePeek);
             }

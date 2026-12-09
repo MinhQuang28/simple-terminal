@@ -179,7 +179,7 @@ fn empty_state(ui: &mut Ui, state: &AppState, actions: &mut Vec<Action>) {
         };
         ui.label(RichText::new(hint).color(muted(ui)));
         ui.add_space(12.0);
-        if state.projects.is_empty() && ui.button("New project").clicked() {
+        if state.projects.is_empty() && super::buttons::button(ui, "New project", super::buttons::Tone::Primary).clicked() {
             actions.push(Action::OpenNewProject);
         }
     });

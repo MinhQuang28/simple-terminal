@@ -43,7 +43,10 @@ mod tests {
     #[test]
     fn fill_quotes_the_path_so_spaces_and_quotes_survive() {
         let path = Path::new("/a b/it's.rs");
-        assert_eq!(fill("code -g {path}:{line}:{col}", path, Some(3), None), r"code -g '/a b/it'\''s.rs':3:1");
+        assert_eq!(
+            fill("code -g {path}:{line}:{col}", path, Some(3), None),
+            r"code -g '/a b/it'\''s.rs':3:1"
+        );
     }
 
     #[test]

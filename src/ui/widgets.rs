@@ -48,8 +48,11 @@ pub fn icon_button(ui: &mut Ui, glyph: &str) -> Response {
     response
 }
 
-/// Muted caption text that gains a rounded background and brighter text on hover, so it reads
-/// as clickable; used for footer links such as "Mark all read".
+/// Height of the small outlined pills: footer links, quick picks, status bar items.
+pub const SMALL_PILL_HEIGHT: f32 = 24.0;
+
+/// A small secondary action, such as "Clear all" or a status bar item: muted text in an
+/// outlined pill, so it reads as clickable at rest, filling and brightening on hover.
 pub fn text_button(ui: &mut Ui, text: &str, size: f32) -> Response {
     tinted_text_button(ui, text, size, muted(ui), ui.visuals().strong_text_color())
 }
@@ -57,15 +60,22 @@ pub fn text_button(ui: &mut Ui, text: &str, size: f32) -> Response {
 /// [`text_button`] in a color of its own, `idle` at rest and `lit` under the pointer.
 pub fn tinted_text_button(ui: &mut Ui, text: &str, size: f32, idle: Color32, lit: Color32) -> Response {
     let galley = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(size), idle);
-    let (rect, response) = ui.allocate_exact_size(galley.size() + vec2(16.0, 8.0), Sense::click());
-    let color = if response.hovered() {
-        let fill = ui.visuals().widgets.hovered.weak_bg_fill;
-        ui.painter().rect_filled(rect, CornerRadius::same(RADIUS_ROW), fill);
-        lit
+    let height = SMALL_PILL_HEIGHT.max(galley.size().y + 6.0);
+    let size = vec2(galley.size().x + 2.0 * design::space::M, height);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let radius = (height / 2.0) as u8;
+    let hovered = response.hovered();
+    let fill = if response.is_pointer_button_down_on() {
+        ui.visuals().widgets.active.weak_bg_fill
+    } else if hovered {
+        ui.visuals().widgets.hovered.weak_bg_fill
     } else {
-        idle
+        Color32::TRANSPARENT
     };
-    design::focus_ring(ui, &response, RADIUS_ROW);
+    let stroke = Stroke::new(1.0, design::hairline(ui).gamma_multiply(if hovered { 1.6 } else { 1.2 }));
+    ui.painter().rect(rect, CornerRadius::same(radius), fill, stroke, eframe::egui::StrokeKind::Inside);
+    design::focus_ring(ui, &response, radius);
+    let color = if hovered { lit } else { idle };
     ui.painter().galley(rect.center() - galley.size() / 2.0, galley, color);
     response.on_hover_cursor(CursorIcon::PointingHand)
 }
