@@ -2,7 +2,8 @@
 //! command names: Claude Code takes inline settings, Codex session hooks (through
 //! `repodeck run-codex`, which pre-trusts them), OpenCode a plugin named in inline config.
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
@@ -10,10 +11,13 @@ use crate::agent_events::{EVENTS_VAR, HOOKS_VAR};
 
 /// The `repodeck` verb that starts Codex with trusted hooks.
 pub const CODEX_VERB: &str = "run-codex";
-/// OpenCode reads inline JSON config from this variable.
-pub const OPENCODE_CONFIG_VAR: &str = "OPENCODE_CONFIG_CONTENT";
+/// OpenCode's terminal UI reads inline JSON config from this variable, laid over its `cli.json`.
+pub const OPENCODE_CONFIG_VAR: &str = "OPENCODE_CLI_CONFIG_CONTENT";
 const OPENCODE_PLUGIN: &str = include_str!("opencode_plugin.js");
-const OPENCODE_PLUGIN_FILE: &str = "opencode-repodeck.js";
+/// The plugin's directory under the data dir. OpenCode loads the file named `tui` in it into the
+/// terminal UI, which is the pane's own process; the server is shared by every OpenCode running.
+const OPENCODE_PLUGIN_DIR: &str = "opencode-plugin";
+const OPENCODE_PLUGIN_FILE: &str = "tui.js";
 /// Codex hook events Repodeck listens to, with the tool matcher one of them needs.
 const CODEX_HOOKS: &[(&str, Option<&str>)] = &[
     ("SessionStart", None),
@@ -63,11 +67,6 @@ pub fn agent_of(command: &str) -> Option<Agent> {
         let named = start || std::mem::replace(&mut after_verb, token == CODEX_VERB);
         Agent::of(token).filter(|_| named)
     })
-}
-
-/// Whether `command` starts `agent` anywhere in its pipeline.
-pub fn uses(command: &str, agent: Agent) -> bool {
-    command_tokens(command).any(|(start, token)| start && Agent::of(token) == Some(agent))
 }
 
 /// Rewrites each agent invocation in a shell command line so its hooks are loaded.
@@ -138,25 +137,39 @@ pub fn codex_hook_flags() -> Vec<String> {
         .collect()
 }
 
-/// Inline OpenCode config that loads Repodeck's event plugin, merged into any config already in
-/// `existing`. None when the plugin file can't be written under `data_dir`.
-pub fn opencode_config(data_dir: &Path, existing: Option<&str>) -> Option<String> {
-    let path = data_dir.join(OPENCODE_PLUGIN_FILE);
-    if std::fs::read_to_string(&path).ok().as_deref() != Some(OPENCODE_PLUGIN) {
-        std::fs::create_dir_all(data_dir).ok()?;
-        std::fs::write(&path, OPENCODE_PLUGIN).ok()?;
+/// Inline OpenCode config for a pane started with `env`, loading Repodeck's event plugin on top
+/// of what the pane's OpenCode is configured with already. None when the plugin can't be written
+/// under `data_dir`.
+pub fn opencode_config(data_dir: &Path, env: &HashMap<String, String>) -> Option<String> {
+    let dir = data_dir.join(OPENCODE_PLUGIN_DIR);
+    let file = dir.join(OPENCODE_PLUGIN_FILE);
+    if std::fs::read_to_string(&file).ok().as_deref() != Some(OPENCODE_PLUGIN) {
+        std::fs::create_dir_all(&dir).ok()?;
+        std::fs::write(&file, OPENCODE_PLUGIN).ok()?;
     }
-    let uri = json!(format!("file://{}", path.display()));
-    let mut config = existing
-        .and_then(|text| serde_json::from_str::<Value>(text).ok())
-        .filter(Value::is_object)
-        .unwrap_or_else(|| json!({}));
-    let mut plugins = config["plugin"].as_array().cloned().unwrap_or_default();
-    if !plugins.contains(&uri) {
-        plugins.push(uri);
+    let var = |name: &str| crate::shell_env::var(env, name);
+    let user = var("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Some(Path::new(&var("HOME")?).join(".config")))
+        .and_then(|config| std::fs::read_to_string(config.join("opencode/cli.json")).ok());
+    Some(with_opencode_plugin(&dir, var(OPENCODE_CONFIG_VAR).as_deref(), user.as_deref()))
+}
+
+/// The inline config `existing` with the plugin in `dir` added. An inline plugin list replaces
+/// the one in the user's own `cli.json` (`user`, read when it is plain JSON), so theirs are
+/// carried over.
+fn with_opencode_plugin(dir: &Path, existing: Option<&str>, user: Option<&str>) -> String {
+    let object =
+        |text: Option<&str>| text.and_then(|t| serde_json::from_str::<Value>(t).ok()).filter(Value::is_object);
+    let mut config = object(existing).unwrap_or_else(|| json!({}));
+    let listed = |config: &Value| config["plugins"].as_array().cloned();
+    let mut plugins = listed(&config).or_else(|| listed(&object(user)?)).unwrap_or_default();
+    let own = json!(dir.to_string_lossy());
+    if !plugins.contains(&own) {
+        plugins.push(own);
     }
-    config["plugin"] = Value::Array(plugins);
-    Some(config.to_string())
+    config["plugins"] = Value::Array(plugins);
+    config.to_string()
 }
 
 #[cfg(test)]
@@ -194,8 +207,6 @@ mod tests {
             "repodeck run-codex codex resume --last || repodeck run-codex codex"
         );
         assert_eq!(with_hooks("opencode -m gpt"), "opencode -m gpt");
-        assert!(uses("claude || opencode", Agent::OpenCode));
-        assert!(!uses("echo opencode", Agent::OpenCode));
         assert_eq!(agent_of("repodeck run-codex codex resume --last || codex"), Some(Agent::Codex));
         assert_eq!(agent_of(&with_hooks("codex")), Some(Agent::Codex));
         assert_eq!(agent_of(&with_hooks("agy -c || agy")), Some(Agent::Antigravity));
@@ -217,18 +228,35 @@ mod tests {
     }
 
     #[test]
-    fn opencode_config_adds_the_plugin_to_existing_config() {
-        let dir = std::env::temp_dir().join(format!("repodeck-opencode-{}", uuid::Uuid::new_v4()));
-        let config = opencode_config(&dir, Some(r#"{"theme":"x","plugin":["other"]}"#)).unwrap();
-        let config: Value = serde_json::from_str(&config).unwrap();
+    fn opencode_config_adds_the_plugin_to_what_is_configured_already() {
+        let root = std::env::temp_dir().join(format!("repodeck-opencode-{}", uuid::Uuid::new_v4()));
+        let plugin = root.join(OPENCODE_PLUGIN_DIR);
+        let plugins = |existing: Option<&str>, user: Option<&str>| {
+            let config: Value = serde_json::from_str(&with_opencode_plugin(&plugin, existing, user)).unwrap();
+            (config["plugins"].as_array().unwrap().clone(), config)
+        };
+        let own = json!(plugin.to_string_lossy());
+        let (list, config) = plugins(Some(r#"{"theme":"x","plugins":["other"]}"#), Some(r#"{"plugins":["theirs"]}"#));
         assert_eq!(config["theme"], "x");
-        let plugins = config["plugin"].as_array().unwrap();
-        assert_eq!(plugins[0], "other");
-        let uri = plugins[1].as_str().unwrap();
-        assert!(uri.starts_with("file://") && uri.ends_with(OPENCODE_PLUGIN_FILE), "{uri}");
-        assert_eq!(std::fs::read_to_string(dir.join(OPENCODE_PLUGIN_FILE)).unwrap(), OPENCODE_PLUGIN);
-        let again = opencode_config(&dir, Some("not json")).unwrap();
-        assert_eq!(serde_json::from_str::<Value>(&again).unwrap()["plugin"].as_array().unwrap().len(), 1);
-        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(list, [json!("other"), own.clone()], "an inline list is the one that counts");
+        let (list, _) = plugins(None, Some(r#"{"plugins":["theirs",{"package":"p","options":{}}]}"#));
+        assert_eq!(list, [json!("theirs"), json!({"package":"p","options":{}}), own.clone()]);
+        assert_eq!(plugins(Some("not json"), Some("// commented")).0.as_slice(), std::slice::from_ref(&own));
+        let again = with_opencode_plugin(&plugin, Some(&json!({"plugins":[own]}).to_string()), None);
+        assert_eq!(serde_json::from_str::<Value>(&again).unwrap()["plugins"].as_array().unwrap().len(), 1);
+
+        // The pane's own config directory is where the user's list is read from.
+        std::fs::create_dir_all(root.join("xdg/opencode")).unwrap();
+        std::fs::write(root.join("xdg/opencode/cli.json"), r#"{"plugins":["theirs"]}"#).unwrap();
+        let env = HashMap::from([
+            ("XDG_CONFIG_HOME".to_string(), root.join("xdg").to_string_lossy().into_owned()),
+            (OPENCODE_CONFIG_VAR.to_string(), r#"{"animations_enabled":false}"#.to_string()),
+        ]);
+        let config: Value = serde_json::from_str(&opencode_config(&root, &env).unwrap()).unwrap();
+        assert_eq!(config["animations_enabled"], false);
+        assert_eq!(config["plugins"][0], "theirs");
+        assert_eq!(config["plugins"][1], json!(plugin.to_string_lossy()));
+        assert_eq!(std::fs::read_to_string(plugin.join(OPENCODE_PLUGIN_FILE)).unwrap(), OPENCODE_PLUGIN);
+        let _ = std::fs::remove_dir_all(root);
     }
 }

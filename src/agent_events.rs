@@ -12,6 +12,9 @@ use crate::event_log::EventLog;
 pub const EVENTS_VAR: &str = "REPODECK_AGENT_EVENTS";
 /// Environment variable holding the inline settings JSON that registers those hooks.
 pub const HOOKS_VAR: &str = "REPODECK_AGENT_HOOKS";
+/// Environment variable holding the same settings without the API key variables blanked, for a
+/// Claude Code the shell finds pointed at a gateway or another provider (`claude_endpoint`).
+pub const KEEP_KEYS_VAR: &str = "REPODECK_AGENT_HOOKS_KEEP_KEYS";
 /// Variables that make Claude Code bill an API key instead of the user's subscription.
 pub const API_KEY_VARS: &[&str] = &["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"];
 const MESSAGE_CHARS: usize = 200;

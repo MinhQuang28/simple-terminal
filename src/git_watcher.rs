@@ -14,6 +14,7 @@ use crate::git_ignore;
 use crate::git_status::{GitStatus, read_status};
 use crate::window_activity;
 use crate::worktree;
+use crate::worktree_discovery::{self, Discovery};
 
 /// Bursts of file events (a build, a checkout) collapse into one status run.
 const DEBOUNCE: Duration = Duration::from_millis(500);
@@ -32,6 +33,11 @@ enum Msg {
 #[derive(Default)]
 struct Shared {
     statuses: HashMap<PathBuf, Arc<GitStatus>>,
+    /// Worktrees made outside the app since they were last taken: the repo that showed them, and
+    /// their folder.
+    discovered: Vec<(PathBuf, PathBuf)>,
+    /// Watched folders that were gone at the last check and not taken since.
+    gone: Vec<PathBuf>,
 }
 
 /// Keeps `git status` of the watched repos up to date from file-system events, falling back to
@@ -72,6 +78,16 @@ impl GitWatcher {
     pub fn status(&self, path: &Path) -> Option<Arc<GitStatus>> {
         self.shared.lock().ok()?.statuses.get(path).cloned()
     }
+
+    /// Worktrees of watched repos that were made outside the app, each reported once.
+    pub fn take_discovered(&self) -> Vec<(PathBuf, PathBuf)> {
+        self.shared.lock().map(|mut s| std::mem::take(&mut s.discovered)).unwrap_or_default()
+    }
+
+    /// Watched folders that no longer exist, reported again at each check while they stay watched.
+    pub fn take_gone(&self) -> Vec<PathBuf> {
+        self.shared.lock().map(|mut s| std::mem::take(&mut s.gone)).unwrap_or_default()
+    }
 }
 
 struct Worker {
@@ -91,6 +107,9 @@ impl Worker {
         let mut dirty: HashSet<PathBuf> = HashSet::new();
         // Repos whose `.git` changed, so their merged state is worth recomputing.
         let mut refs_changed: HashSet<PathBuf> = HashSet::new();
+        // Repos whose set of worktrees may have changed.
+        let mut links_changed: HashSet<PathBuf> = HashSet::new();
+        let mut discovery = Discovery::default();
         let mut dirty_since: Option<Instant> = None;
         let mut last_full = Instant::now();
         loop {
@@ -103,8 +122,10 @@ impl Worker {
                     for repo in &repos {
                         rules.entry(repo.clone()).or_insert_with(|| git_ignore::rules(repo));
                     }
+                    discovery.retain(&repos);
                     dirty.extend(repos.iter().cloned());
                     refs_changed.extend(repos.iter().cloned());
+                    links_changed.extend(repos.iter().cloned());
                     false
                 }
                 Ok(Msg::Changed(paths)) => {
@@ -112,6 +133,9 @@ impl Worker {
                         let Some(repo) = repo_for(&repos, &path) else { continue };
                         if git_ignore::is_rules_file(&path) {
                             rules.insert(repo.clone(), git_ignore::rules(&repo));
+                        }
+                        if worktree_discovery::is_link_file(&path) {
+                            links_changed.insert(repo.clone());
                         }
                         if inside_git(&path) {
                             refs_changed.insert(repo.clone());
@@ -137,6 +161,7 @@ impl Worker {
             if last_full.elapsed() >= FALLBACK_INTERVAL && window_activity::is_active() {
                 dirty.extend(repos.iter().cloned());
                 refs_changed.extend(repos.iter().cloned());
+                links_changed.extend(repos.iter().cloned());
                 last_full = Instant::now();
             }
             let now = Instant::now();
@@ -145,11 +170,14 @@ impl Worker {
                 .filter(|p| checked.get(*p).is_none_or(|at| now - *at >= MIN_INTERVAL))
                 .cloned()
                 .collect();
-            let mut changed = false;
+            let mut changed = !due.is_empty() && self.report_gone(&repos);
             for path in due {
                 dirty.remove(&path);
                 checked.insert(path.clone(), Instant::now());
                 changed |= self.refresh(&path, refs_changed.remove(&path));
+                if links_changed.remove(&path) {
+                    changed |= self.discover(&mut discovery, &path);
+                }
             }
             if dirty.is_empty() {
                 dirty_since = None;
@@ -180,6 +208,29 @@ impl Worker {
         status.generation = self.generation.get();
         shared.statuses.insert(path.to_path_buf(), Arc::new(status));
         true
+    }
+
+    /// Queues the worktrees of `repo` that appeared since it was last listed. A folder inside a
+    /// repository is skipped: its worktrees belong to the checkout around it.
+    fn discover(&self, discovery: &mut Discovery, repo: &Path) -> bool {
+        let checkouts: Vec<_> = worktree::list(repo).into_iter().map(|c| c.path).collect();
+        let root = repo.canonicalize().unwrap_or_else(|_| repo.to_path_buf());
+        if !checkouts.contains(&root) {
+            return false;
+        }
+        let new = discovery.appeared(repo, checkouts);
+        let Ok(mut shared) = self.shared.lock() else { return false };
+        shared.discovered.extend(new.iter().map(|path| (repo.to_path_buf(), path.clone())));
+        !new.is_empty()
+    }
+
+    /// Queues the watched folders that are gone, so a worktree removed outside the app can leave
+    /// the sidebar. One that can't be checked (no permission) counts as present.
+    fn report_gone(&self, repos: &[PathBuf]) -> bool {
+        let gone: Vec<_> = repos.iter().filter(|p| matches!(p.try_exists(), Ok(false))).cloned().collect();
+        let Ok(mut shared) = self.shared.lock() else { return false };
+        shared.gone = gone;
+        !shared.gone.is_empty()
     }
 
     fn watcher(&self) -> Option<RecommendedWatcher> {
@@ -215,8 +266,12 @@ fn rewatch(watcher: Option<&mut RecommendedWatcher>, old: &[PathBuf], new: &[Pat
 }
 
 /// Inside `.git`, only the index, HEAD pointers and refs change what `git status` reports;
-/// objects, logs and lock files churn constantly without doing so.
+/// objects, logs and lock files churn constantly without doing so. A new worktree's link file
+/// passes too, so the worktree is noticed.
 fn affects_status(path: &Path) -> bool {
+    if worktree_discovery::is_link_file(path) {
+        return true;
+    }
     let mut inside_git = false;
     for part in path.components().map(|c| c.as_os_str()) {
         if inside_git {
@@ -256,5 +311,78 @@ mod tests {
         assert_eq!(repo_for(&repos, Path::new("/a/b/c.rs")), Some(PathBuf::from("/a/b")));
         assert_eq!(repo_for(&repos, Path::new("/a/x.rs")), Some(PathBuf::from("/a")));
         assert_eq!(repo_for(&repos, Path::new("/z")), None);
+    }
+
+    #[test]
+    fn reports_a_worktree_made_outside_the_app() {
+        let root = std::env::temp_dir().join(format!("repodeck-watch-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let root = root.canonicalize().unwrap();
+        let (main, old, new) = (root.join("main"), root.join("old"), root.join("new"));
+        std::fs::create_dir_all(&main).unwrap();
+        let git = |args: &[&str]| {
+            let out = std::process::Command::new("git").arg("-C").arg(&main).args(args).output().unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        };
+        git(&["init", "-q", "-b", "main"]);
+        git(&[
+            "-c",
+            "user.email=t@example.com",
+            "-c",
+            "user.name=T",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+        ]);
+        git(&["worktree", "add", "-q", "-b", "old", old.to_str().unwrap()]);
+
+        let watcher = GitWatcher::spawn(egui::Context::default());
+        watcher.set_paths(vec![main.clone()]);
+        let until = |done: &dyn Fn() -> bool| {
+            let deadline = Instant::now() + Duration::from_secs(15);
+            while !done() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(50));
+            }
+        };
+        until(&|| watcher.status(&main).is_some());
+        // The baseline listing follows the first status at once.
+        thread::sleep(Duration::from_millis(500));
+        git(&["worktree", "add", "-q", "-b", "new", new.to_str().unwrap()]);
+        let found = std::cell::RefCell::new(Vec::new());
+        until(&|| {
+            found.borrow_mut().extend(watcher.take_discovered());
+            !found.borrow().is_empty()
+        });
+        assert_eq!(found.into_inner(), [(main.clone(), new)], "the worktree made before stays unlisted");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn reports_a_watched_folder_that_was_removed() {
+        let root = std::env::temp_dir().join(format!("repodeck-gone-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        // File events name the real path (`/private/var/…`), which the watched one has to match.
+        let root = root.canonicalize().unwrap();
+        let (kept, removed) = (root.join("kept"), root.join("removed"));
+        std::fs::create_dir_all(&kept).unwrap();
+        std::fs::create_dir_all(&removed).unwrap();
+        std::fs::write(removed.join("file.txt"), "x").unwrap();
+
+        let watcher = GitWatcher::spawn(egui::Context::default());
+        watcher.set_paths(vec![kept.clone(), removed.clone()]);
+        // Past the first check, which finds both folders.
+        thread::sleep(MIN_INTERVAL + Duration::from_millis(500));
+        assert!(watcher.take_gone().is_empty());
+        std::fs::remove_dir_all(&removed).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let mut gone = Vec::new();
+        while gone.is_empty() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(50));
+            gone = watcher.take_gone();
+        }
+        assert_eq!(gone, [removed]);
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

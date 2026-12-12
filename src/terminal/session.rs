@@ -38,7 +38,7 @@ use crate::shell_integration::EXE_VAR;
 use crate::socket_api;
 use crate::tab_title::{self, task_summary};
 use crate::theme::Theme;
-use crate::{agent_launch, store};
+use crate::{agent_launch, claude_endpoint, store};
 
 /// Output within this window counts as busy; typed echo within it doesn't.
 const BUSY_WINDOW: Duration = Duration::from_millis(1500);
@@ -198,6 +198,11 @@ impl TerminalSession {
         if let Some(socket) = socket_api::socket_path() {
             env.insert(socket_api::SOCKET_VAR.into(), socket.to_string_lossy().into_owned());
         }
+        // "Use subscription" is for Anthropic's own API: a gateway or another provider needs
+        // its key. An agent tab's endpoint is known here; a terminal tab's shell looks when
+        // Claude is started in it (see `shell_integration`).
+        let hide_api_keys = agent_hide_api_keys
+            && !(matches!(launch, Launch::Agent(_)) && claude_endpoint::is_custom(cwd, &env));
         // Hooks, status line and renderer for an agent started in the pane: by an agent tab, or
         // typed into a terminal tab, whose shell passes the hooks to `claude` (see
         // `shell_integration`).
@@ -211,10 +216,10 @@ impl TerminalSession {
             if let Ok(exe) = std::env::current_exe() {
                 env.insert(EXE_VAR.into(), exe.to_string_lossy().into_owned());
             }
-            env.insert(
-                agent_events::HOOKS_VAR.into(),
-                agent_events::hooks_settings(cwd, agent_hide_api_keys),
-            );
+            env.insert(agent_events::HOOKS_VAR.into(), agent_events::hooks_settings(cwd, hide_api_keys));
+            if hide_api_keys {
+                env.insert(agent_events::KEEP_KEYS_VAR.into(), agent_events::hooks_settings(cwd, false));
+            }
             env.insert(
                 claude_status_line::STATUS_VAR.into(),
                 agent.status_line_path().to_string_lossy().into_owned(),
@@ -222,24 +227,17 @@ impl TerminalSession {
             if let Some((key, value)) = agent_renderer.env() {
                 env.insert(key.into(), value.into());
             }
+            // OpenCode loads Repodeck's plugin wherever it starts in the pane: as an agent tab's
+            // command, or typed into a terminal tab.
+            if let Some(config) = store::data_dir().and_then(|dir| agent_launch::opencode_config(&dir, &env)) {
+                env.insert(agent_launch::OPENCODE_CONFIG_VAR.into(), config);
+            }
         }
         // A terminal tab keeps the user's API keys for other tools; the hooks settings blank
         // them for Claude alone.
-        if agent.is_some() && matches!(launch, Launch::Agent(_)) {
-            if agent_hide_api_keys {
-                for var in agent_events::API_KEY_VARS {
-                    env.remove(*var);
-                }
-            }
-            if let Launch::Agent(command) = launch
-                && agent_launch::uses(command, agent_launch::Agent::OpenCode)
-                && let Some(dir) = store::data_dir()
-                && let Some(config) = agent_launch::opencode_config(
-                    &dir,
-                    env.get(agent_launch::OPENCODE_CONFIG_VAR).map(String::as_str),
-                )
-            {
-                env.insert(agent_launch::OPENCODE_CONFIG_VAR.into(), config);
+        if agent.is_some() && matches!(launch, Launch::Agent(_)) && hide_api_keys {
+            for var in agent_events::API_KEY_VARS {
+                env.remove(*var);
             }
         }
         let shell_events = ShellEvents::create(pane);

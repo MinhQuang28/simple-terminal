@@ -32,7 +32,7 @@ use std::process::{Command, Stdio};
 /// bytes), or what it printed when the exit code isn't in `ok`. Never waits on a terminal for
 /// credentials, which the app has no way to answer.
 pub(crate) fn run(repo: &Path, args: &[&str], input: Option<&str>, ok: &[i32]) -> Result<String, String> {
-    let mut child = Command::new("git")
+    let mut child = crate::shell_env::with_login_path(&mut Command::new("git"))
         .arg("-C")
         .arg(repo)
         .args(args)

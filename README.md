@@ -84,8 +84,9 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
 - **Agent status at a glance** — each agent pane shows *Working*, *Done*, *Your turn*, *Approve?*
   or *Error*, read from the agent's own lifecycle hooks, injected per launch so no global config
   is edited: Claude Code through `claude --settings`, Codex through `-c hooks.…` overrides
-  (pre-trusted via `codex app-server`, so no review screen), OpenCode through a plugin named in
-  `OPENCODE_CONFIG_CONTENT`.
+  (pre-trusted via `codex app-server`, so no review screen), OpenCode through a terminal UI plugin
+  named in the pane's `OPENCODE_CLI_CONFIG_CONTENT`, so an `opencode` typed into a terminal tab
+  reports as well.
 - **Tabs named after the work** — a tab takes Claude's own summary of the task, and when the
   agent leaves that stale across a turn, the prompt the turn answered.
 - **Agents view** — the sidebar's *Agents* switch lists every agent tab across projects, the
@@ -176,8 +177,8 @@ Programs can also raise notifications with the OSC 9 / OSC 777 escape sequences.
 
 - macOS 12 (Monterey) or later.
 - [Claude Code](https://code.claude.com) (`claude`) on your `PATH` for agent tabs; set the agent
-  command to `codex` or `opencode` to use those instead (usage and history stay Claude-only, and
-  the OpenCode plugin is untested against a real install). Plain terminal tabs work without any.
+  command to `codex` or `opencode` (2.5 or later) to use those instead; usage and history stay
+  Claude-only. Plain terminal tabs work without any.
 - Optional: `git` for repo status and worktrees, [`gh`](https://cli.github.com) (logged in) for
   pull request and CI status.
 

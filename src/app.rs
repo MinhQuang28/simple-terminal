@@ -533,6 +533,12 @@ impl eframe::App for RepodeckApp {
         while let Ok(job) = self.jobs.try_recv() {
             job(self);
         }
+        for (repo, path) in self.git.take_discovered() {
+            self.adopt_worktree(&repo, &path);
+        }
+        for path in self.git.take_gone() {
+            self.drop_removed_worktree(&path);
+        }
         while let Ok(request) = self.folder_requests.try_recv() {
             let _ = self.open_folder(request);
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);

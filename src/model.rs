@@ -91,7 +91,8 @@ pub struct Settings {
     pub agent_resume_command: String,
     pub agent_renderer: AgentRenderer,
     /// Hide `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` from Claude so it signs in with the
-    /// user's subscription instead of billing an API key per token.
+    /// user's subscription instead of billing an API key per token. They stay where
+    /// `ANTHROPIC_BASE_URL` points Claude at a gateway or another provider (`claude_endpoint`).
     pub agent_hide_api_keys: bool,
     /// Draw an agent pane's content against its bottom edge, so Claude's prompt box stays put
     /// instead of moving down as the conversation above it grows.

@@ -32,7 +32,7 @@ pub fn worktree_new(
         return Err("`--no-tab` needs `--branch` and takes no `--task`".into());
     }
     let path = folder(path)?;
-    let repo = app.repo_containing(&path).unwrap_or_else(|| app.add_repo_to(None, &path));
+    let repo = app.repo_for(&path);
     let name = app.state.repo(repo).map(|r| r.name.clone()).unwrap_or_default();
     let kind = match kind {
         "none" => None,

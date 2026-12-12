@@ -35,8 +35,23 @@ pub fn prefetch(shell: String) {
 }
 
 /// The captured environment, if it is ready and was taken from `shell`.
+/// `name` as a pane started with `env` sees it: from `env`, else from Repodeck's own environment,
+/// which panes inherit. None when unset or empty.
+pub fn var(env: &HashMap<String, String>, name: &str) -> Option<String> {
+    env.get(name).cloned().or_else(|| std::env::var(name).ok()).filter(|v| !v.is_empty())
+}
+
 pub fn get(shell: &str) -> Option<&'static HashMap<String, String>> {
     CAPTURED.get().filter(|(captured, _)| captured == shell).map(|(_, env)| env)
+}
+
+/// Gives `command` the login shell's PATH once captured. A Finder-launched app gets launchd's
+/// bare PATH, so git hooks (husky, lint-staged, prettier) could not find `node` or friends.
+pub fn with_login_path(command: &mut Command) -> &mut Command {
+    if let Some(path) = CAPTURED.get().and_then(|(_, env)| env.get("PATH")) {
+        command.env("PATH", path);
+    }
+    command
 }
 
 fn capture(shell: &str) -> Option<HashMap<String, String>> {

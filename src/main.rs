@@ -33,6 +33,7 @@ mod app_turns;
 mod app_worktree;
 mod attention;
 mod bench;
+mod claude_endpoint;
 mod claude_history;
 mod claude_models;
 mod claude_permissions;
@@ -119,6 +120,7 @@ mod usage_limits;
 mod window_activity;
 mod worktree;
 mod worktree_branch_name;
+mod worktree_discovery;
 mod worktree_include;
 
 use eframe::egui;

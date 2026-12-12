@@ -43,11 +43,12 @@ fi
 "#;
 
 /// Agents the stand-in below is installed as.
-const SHIMMED: &[&str] = &["claude", "agy", "codex"];
+const SHIMMED: &[&str] = &["claude", "agy", "codex", "opencode"];
 
 /// Stands in for an agent on the PATH of a pane's shell: announces an interactive start, gives
 /// the agent a cleared pane, and starts the real one with Repodeck's settings (Claude Code's
-/// hooks, Antigravity's status line). Codex is handed to `repodeck run-codex`, which does the same.
+/// hooks, Antigravity's status line). Codex is handed to `repodeck run-codex`, which does the
+/// same; OpenCode only announces, its plugin arriving in the pane's environment instead.
 const AGENT_SHIM: &str = r#"#!/bin/sh
 name=$(basename "$0")
 self=$(cd "$(dirname "$0")" && pwd -P)
@@ -66,7 +67,24 @@ case "$name" in
     exec "$real" "$@" ;;
   claude) subcommands=" agents attach auth auto-mode doctor gateway import install logs mcp plugin plugins purge respawn rm setup-token stop kill ultrareview update upgrade " ;;
   agy) subcommands=" acp agent agents changelog help install mcp mic-serve models plugin plugins remote-control update " ;;
+  opencode) subcommands=" acp api auth debug machine mcp mini models pair plugin run serve service session stats update upgrade uninstall " ;;
 esac
+# "Use subscription" blanks the API key variables in the settings. A Claude pointed at a gateway
+# or another provider, by its environment or its own settings files, needs them: it gets the
+# settings that keep them, also in place of the ones an agent tab's command names itself.
+settings=$REPODECK_AGENT_HOOKS
+if [ "$name" = claude ] && [ -n "$REPODECK_AGENT_HOOKS_KEEP_KEYS" ]; then
+  if [ -n "$ANTHROPIC_BASE_URL" ] || grep -qs '"ANTHROPIC_BASE_URL"[[:space:]]*:[[:space:]]*"[^"]' \
+    "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" .claude/settings.json .claude/settings.local.json
+  then
+    settings=$REPODECK_AGENT_HOOKS_KEEP_KEYS
+    for arg in "$@"; do
+      shift
+      [ "$arg" != "$REPODECK_AGENT_HOOKS" ] || arg=$settings
+      set -- "$@" "$arg"
+    done
+  fi
+fi
 # Interactive starts are announced first, so the pane is ready before the agent draws. A first
 # argument that isn't a subcommand is a prompt, which opens a session too.
 interactive=1
@@ -77,13 +95,15 @@ for arg in "$@"; do
     -p|--print|--prompt|-v|--version|-h|--help) interactive=0 ;;
   esac
 done
+# OpenCode's `-p` starts the terminal UI with that prompt, unlike Claude's print mode.
+[ "$name" = opencode ] && case "${1-}" in -p|--prompt) interactive=1 ;; esac
 if [ "$interactive" = 1 ] && [ -n "$REPODECK_AGENT_EVENTS" ]; then
   echo "{\"repodeck_agent\":\"$name\"}" >> "$REPODECK_AGENT_EVENTS" 2>/dev/null
   # The agent gets the pane to itself: what was typed here before is cleared, history included.
   [ -t 1 ] && printf '\033[H\033[2J\033[3J'
 fi
 case "$name" in
-  claude) exec "$real" --settings "$REPODECK_AGENT_HOOKS" "$@" ;;
+  claude) exec "$real" --settings "$settings" "$@" ;;
   agy) [ -z "$REPODECK_AGY_SETTINGS" ] || exec "$real" --settings "$REPODECK_AGY_SETTINGS" "$@" ;;
 esac
 exec "$real" "$@"
@@ -159,6 +179,47 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_stand_in_keeps_the_api_keys_for_a_gateway_or_another_provider() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!("repodeck-shim-{}", uuid::Uuid::new_v4()));
+        let (home, repo, bin) = (root.join("home"), root.join("repo"), root.join("bin"));
+        for dir in [&home, &bin, &repo.join(".claude")] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        fs::write(bin.join("claude"), "#!/bin/sh\necho real claude \"$@\"\n").unwrap();
+        fs::set_permissions(bin.join("claude"), fs::Permissions::from_mode(0o755)).unwrap();
+        write_agent_shims(&root.join("shims")).unwrap();
+        let run = |base_url: &str, args: &[&str]| {
+            let output = Command::new(root.join("shims/claude"))
+                .args(args)
+                .env_clear()
+                .env("HOME", &home)
+                .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+                .env("REPODECK_AGENT_HOOKS", "HIDE")
+                .env("REPODECK_AGENT_HOOKS_KEEP_KEYS", "KEEP")
+                .env("ANTHROPIC_BASE_URL", base_url)
+                .current_dir(&repo)
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&output.stdout).trim().to_string()
+        };
+        assert_eq!(run("", &["-c"]), "real claude --settings HIDE -c");
+        assert_eq!(run("https://gateway.example", &["-c"]), "real claude --settings KEEP -c");
+        // An agent tab's command names the settings itself.
+        assert_eq!(run("", &["--settings", "HIDE", "-c"]), "real claude --settings HIDE -c");
+        assert_eq!(run("https://gateway.example", &["--settings", "HIDE", "-c"]), "real claude --settings KEEP -c");
+        // Not Repodeck's settings: the user's own stay as given.
+        assert_eq!(run("https://gateway.example", &["--settings", "{}"]), "real claude --settings {}");
+
+        let local = repo.join(".claude/settings.local.json");
+        fs::write(&local, r#"{"env": {"ANTHROPIC_API_KEY": "k", "ANTHROPIC_BASE_URL": ""}}"#).unwrap();
+        assert_eq!(run("", &["-c"]), "real claude --settings HIDE -c");
+        fs::write(&local, r#"{"env": {"ANTHROPIC_BASE_URL": "https://gateway.example"}}"#).unwrap();
+        assert_eq!(run("", &["-c"]), "real claude --settings KEEP -c");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn zsh_loads_user_config_and_reports_prompts() {
         let root = std::env::temp_dir().join(format!("repodeck-zsh-{}", uuid::Uuid::new_v4()));
         let home = root.join("home");
@@ -178,6 +239,8 @@ mod tests {
 
         fs::write(bin.join("agy"), "#!/bin/sh\necho real agy \"$@\"\n").unwrap();
         fs::set_permissions(bin.join("agy"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        fs::write(bin.join("opencode"), "#!/bin/sh\necho real opencode \"$@\"\n").unwrap();
+        fs::set_permissions(bin.join("opencode"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         // A script of the user's that starts Claude, as `claude-resume` does.
         fs::write(bin.join("resume"), "#!/bin/sh\nexec claude -r abc\n").unwrap();
         fs::set_permissions(bin.join("resume"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
@@ -203,7 +266,7 @@ mod tests {
             .stdin
             .take()
             .unwrap()
-            .write_all(b"echo rc=$REPODECK_TEST_RC\nfalse\ncodex --yolo\nclaude -c\nclaude --version\nclaude mcp list\nclaude fix-it\nresume\nagy -c\nagy models\nexit\n")
+            .write_all(b"echo rc=$REPODECK_TEST_RC\nfalse\ncodex --yolo\nclaude -c\nclaude --version\nclaude mcp list\nclaude fix-it\nresume\nagy -c\nagy models\nopencode -c\nopencode models\nopencode -p hi\nexit\n")
             .unwrap();
         let output = child.wait_with_output().unwrap();
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -221,14 +284,19 @@ mod tests {
         );
 
         assert!(stdout.contains("real agy --settings {} -c\n"), "agy gets its settings: {stdout:?}");
+        assert!(stdout.contains("real opencode -c\n"), "opencode runs as itself: {stdout:?}");
 
         let announced = fs::read_to_string(root.join("agent-events.log")).unwrap_or_default();
         assert_eq!(
             announced.matches("repodeck_agent").count(),
-            4,
+            // claude -c, claude fix-it, resume (claude -r), agy -c, opencode -c and -p hi (its
+            // `-p` opens the terminal UI); codex is exec'd to run-codex before announcing, and
+            // the rest are subcommands or version prints.
+            6,
             "only the interactive starts: {announced}"
         );
         assert!(announced.contains(r#"{"repodeck_agent":"agy"}"#), "{announced}");
+        assert!(announced.contains(r#"{"repodeck_agent":"opencode"}"#), "{announced}");
 
         let log = fs::read_to_string(&events).unwrap();
         assert!(log.lines().any(|l| l.starts_with("S\t") && l.ends_with("\tfalse")), "{log}");

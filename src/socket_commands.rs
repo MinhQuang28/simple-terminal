@@ -98,7 +98,7 @@ fn start_worktree(app: &mut RepodeckApp, path: &str, task: &str, from: &str) -> 
     if !path.is_dir() {
         return Err(format!("not a folder: {}", path.display()));
     }
-    let repo = app.repo_containing(&path).unwrap_or_else(|| app.add_repo_to(None, &path));
+    let repo = app.repo_for(&path);
     let name = app.state.repo(repo).map(|r| r.name.clone()).unwrap_or_default();
     let task = (!task.is_empty()).then(|| task.to_string());
     app.create_worktree(repo, None, task, Uuid::parse_str(from).ok(), Some(PaneKind::Agent));

@@ -150,11 +150,31 @@ impl RepodeckApp {
         }));
     }
 
-    /// Selects the checkout at `path`, first adding it to `from`'s project (nested under the
-    /// main checkout, with the same setup command) when it isn't in the sidebar yet.
+    /// Selects the checkout at `path`, first adding it to the sidebar when it isn't there yet.
     pub(crate) fn open_worktree(&mut self, from: Uuid, path: &std::path::Path) {
+        let id = self.list_worktree(from, path);
+        self.state.selected_repo = Some(id);
+        self.focus_active_pane();
+    }
+
+    /// Shows a worktree made outside the app (by `git worktree add` or an agent's own tool) under
+    /// the repo at `repo`, leaving the view as is. A throwaway one in a temporary folder is left
+    /// out; the worktree list still opens it.
+    pub(crate) fn adopt_worktree(&mut self, repo: &std::path::Path, path: &std::path::Path) {
+        if crate::worktree_discovery::is_temporary(path) {
+            return;
+        }
+        let from = self.state.projects.iter().flat_map(|p| &p.repos).find(|r| r.path == repo).map(|r| r.id);
+        if let Some(from) = from {
+            self.list_worktree(from, path);
+        }
+    }
+
+    /// The sidebar's repo for the checkout at `path`, added to `from`'s project (nested under the
+    /// main checkout, with the same setup command) when it isn't there yet.
+    fn list_worktree(&mut self, from: Uuid, path: &std::path::Path) -> Uuid {
         let known = self.state.projects.iter().flat_map(|p| &p.repos).find(|r| r.path == path).map(|r| r.id);
-        let id = known.unwrap_or_else(|| {
+        known.unwrap_or_else(|| {
             let project =
                 self.state.projects.iter().find(|p| p.repos.iter().any(|r| r.id == from)).map(|p| p.id);
             let source = self.state.repo(from);
@@ -167,9 +187,7 @@ impl RepodeckApp {
             }
             self.dirty = true;
             id
-        });
-        self.state.selected_repo = Some(id);
-        self.focus_active_pane();
+        })
     }
 
     /// Deletes the worktree (and optionally its merged branch) in the background; on success
@@ -190,9 +208,27 @@ impl RepodeckApp {
                 // A kept branch still means the folder is gone.
                 if result.is_ok() || result.as_ref().is_err_and(|e| e.starts_with("worktree removed")) {
                     app.forget_worktree(repo_id, &main);
+                    app.focus_active_pane();
                 }
             }) as Job
         });
+    }
+
+    /// Drops the row of a worktree whose folder was removed outside the app, closing its idle
+    /// tabs. One with an agent or a running command stays until that is over.
+    pub(crate) fn drop_removed_worktree(&mut self, path: &std::path::Path) {
+        let row = self.state.projects.iter().flat_map(|p| &p.repos).find(|r| r.path == path);
+        let Some((id, Some(owner))) = row.map(|r| (r.id, r.worktree_of)) else { return };
+        let mut panes = row.into_iter().flat_map(|r| &r.tabs).flat_map(|t| &t.panes);
+        if panes.any(|p| self.pool.get(p.id).is_some_and(|s| s.is_agent() || s.is_busy())) {
+            return;
+        }
+        let main = self.state.repo(owner).map(|r| r.path.clone()).unwrap_or_default();
+        let was_selected = self.state.selected_repo == Some(id);
+        self.forget_worktree(id, &main);
+        if was_selected {
+            self.focus_active_pane();
+        }
     }
 
     fn forget_worktree(&mut self, repo_id: Uuid, main: &std::path::Path) {
@@ -204,7 +240,6 @@ impl RepodeckApp {
                 self.state.projects.iter().flat_map(|p| &p.repos).find(|r| r.path == main).map(|r| r.id);
         }
         self.after_structure_change();
-        self.focus_active_pane();
         self.dirty = true;
     }
 }

@@ -172,7 +172,10 @@ fn git(path: &Path, args: &[&str]) -> Option<String> {
 }
 
 fn run(path: &Path, args: &[&str]) -> Result<(), String> {
-    let out = Command::new("git").arg("-C").arg(path).args(args).output().map_err(|e| e.to_string())?;
+    // `worktree add` runs the post-checkout hook.
+    let mut command = Command::new("git");
+    crate::shell_env::with_login_path(&mut command);
+    let out = command.arg("-C").arg(path).args(args).output().map_err(|e| e.to_string())?;
     if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
 }
 

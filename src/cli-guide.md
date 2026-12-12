@@ -48,7 +48,7 @@ refuses a branch with commits the default branch doesn't contain (a squash-merge
 as such).
 
 Make worktrees with `repodeck worktree`, not `git worktree add` or your own worktree tool: those
-leave the checkout out of the sidebar, without a tab or its setup command.
+only get listed in the sidebar a moment later, without a tab or the repo's setup command.
 
 To move your own work into a worktree rather than hand it to a new agent: run
 `repodeck worktree new --branch <name> --no-tab`, wait for its path in `worktree list`, run

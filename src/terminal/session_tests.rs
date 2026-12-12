@@ -137,6 +137,75 @@ fn the_classic_renderer_reaches_agent_panes_through_the_environment() {
     assert_eq!(got, ["NF=0"]);
 }
 
+/// An OpenCode typed into a terminal tab loads Repodeck's plugin as an agent tab's does: the
+/// pane's environment names it, whatever starts there.
+#[test]
+fn opencode_is_told_of_repodecks_plugin_in_a_terminal_tab() {
+    let ctx = egui::Context::default();
+    let theme = Theme::default();
+    let cwd = std::env::temp_dir();
+    let pane = Uuid::new_v4();
+    let script = "case \"$OPENCODE_CLI_CONFIG_CONTENT\" in *'\"plugins\":['*opencode-plugin*) p=named;; *) p=missing;; esac; \
+        printf '\\033]9;PLUGIN=%s\\007' \"$p\"; exit";
+    let config = SessionConfig {
+        pane,
+        cwd: &cwd,
+        launch: Launch::Command(script),
+        shell: "/bin/sh",
+        cursor: CursorShape::Block,
+        scrollback_lines: 100,
+        theme: &theme,
+        agent_renderer: AgentRenderer::default(),
+        agent_hide_api_keys: true,
+    };
+    let agent = crate::agent_events::AgentEvents::create_dormant(pane);
+    let mut session = TerminalSession::spawn(config, agent, Arc::default(), &ctx).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut got = Vec::new();
+    while got.is_empty() && Instant::now() < deadline {
+        session.process_events();
+        got.extend(session.take_notifications());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(got, ["PLUGIN=named"]);
+}
+
+/// "Use subscription" leaves the API keys to an agent whose settings name another endpoint.
+#[test]
+fn an_agent_pane_for_another_provider_keeps_its_api_keys() {
+    let ctx = egui::Context::default();
+    let theme = Theme::default();
+    let cwd = std::env::temp_dir().join(format!("repodeck-provider-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(cwd.join(".claude")).unwrap();
+    let gateway = r#"{"env":{"ANTHROPIC_BASE_URL":"https://gateway.example"}}"#;
+    std::fs::write(cwd.join(".claude/settings.local.json"), gateway).unwrap();
+    let pane = Uuid::new_v4();
+    let script = "case \"$REPODECK_AGENT_HOOKS\" in *ANTHROPIC_API_KEY*) k=hidden;; *) k=kept;; esac; \
+        printf '\\033]9;KEYS=%s\\007' \"$k\"; exit";
+    let config = SessionConfig {
+        pane,
+        cwd: &cwd,
+        launch: Launch::Agent(script),
+        shell: "/bin/sh",
+        cursor: CursorShape::Block,
+        scrollback_lines: 100,
+        theme: &theme,
+        agent_renderer: AgentRenderer::default(),
+        agent_hide_api_keys: true,
+    };
+    let agent = crate::agent_events::AgentEvents::create(pane);
+    let mut session = TerminalSession::spawn(config, agent, Arc::default(), &ctx).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut got = Vec::new();
+    while got.is_empty() && Instant::now() < deadline {
+        session.process_events();
+        got.extend(session.take_notifications());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(got, ["KEYS=kept"]);
+    let _ = std::fs::remove_dir_all(cwd);
+}
+
 /// A program asks whether status reports are understood, gets the answer straight away, and
 /// its report then gives the pane a status and an agent, as Claude Code does in a terminal tab.
 #[test]

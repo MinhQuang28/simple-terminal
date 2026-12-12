@@ -25,10 +25,7 @@ impl RepodeckApp {
             log::warn!("Ignoring Services request for non-folder {}", path.display());
             return None;
         }
-        let repo_id = match self.repo_containing(&path) {
-            Some(id) => id,
-            None => self.add_repo_to(None, &path),
-        };
+        let repo_id = self.repo_for(&path);
         let at_root = self.state.repo(repo_id).is_some_and(|r| r.path == path);
         let cwd = (!at_root).then_some(path);
         let pane = if select { self.new_tab(repo_id, kind, cwd) } else { self.add_tab(repo_id, kind, cwd) };
@@ -64,11 +61,37 @@ impl RepodeckApp {
             .map(|r| r.id)
     }
 
-    /// Adds the git root of `path` (or `path` itself) to `project`, falling back to the selected
-    /// repo's project, then the first project, then a "Finder" project. Returns the repo, which
-    /// may already have existed there.
+    /// The repo to open `path` in: the innermost known one holding it, unless `path` lies in a
+    /// git repository nested below that one, which is added beside it as a repo of its own.
+    pub(crate) fn repo_for(&mut self, path: &Path) -> Uuid {
+        let Some(holder) = self.repo_containing(path) else { return self.add_repo_to(None, path) };
+        let holder_path = self.state.repo(holder).map(|r| r.path.clone()).unwrap_or_default();
+        match git_root(path).filter(|root| nested_below(root, &holder_path)) {
+            Some(root) => {
+                let project =
+                    self.state.projects.iter().find(|p| p.repos.iter().any(|r| r.id == holder)).map(|p| p.id);
+                self.insert_repo(project, root)
+            }
+            None => holder,
+        }
+    }
+
+    /// Adds the git root of `path` to `project`; `path` itself when it has none, or when that
+    /// root is already open, so a folder inside an open repo can be added too. Returns the repo,
+    /// which may already have existed there.
     pub(crate) fn add_repo_to(&mut self, project: Option<Uuid>, path: &Path) -> Uuid {
-        let root = git_root(path).unwrap_or_else(|| path.to_path_buf());
+        let open = |root: &Path| self.state.projects.iter().flat_map(|p| &p.repos).any(|r| r.path == root);
+        let root = match git_root(path) {
+            Some(root) if open(&root) && !same_dir(path, &root) => path.to_path_buf(),
+            Some(root) => root,
+            None => path.to_path_buf(),
+        };
+        self.insert_repo(project, root)
+    }
+
+    /// Adds `root` to `project`, falling back to the selected repo's project, then the first
+    /// project, then a "Finder" project.
+    fn insert_repo(&mut self, project: Option<Uuid>, root: PathBuf) -> Uuid {
         let selected_project = self
             .state
             .selected_repo
@@ -95,6 +118,17 @@ impl RepodeckApp {
     }
 }
 
+/// Whether both name one directory; git reports its root with symlinks resolved.
+fn same_dir(a: &Path, b: &Path) -> bool {
+    a == b || a.canonicalize().is_ok_and(|a| b.canonicalize().is_ok_and(|b| a == b))
+}
+
+/// Whether the git root `root` lies strictly inside `holder`.
+fn nested_below(root: &Path, holder: &Path) -> bool {
+    let holder = holder.canonicalize().unwrap_or_else(|_| holder.to_path_buf());
+    root != holder && root.starts_with(&holder)
+}
+
 fn git_root(path: &Path) -> Option<PathBuf> {
     let output = Command::new("git").arg("-C").arg(path).args(["rev-parse", "--show-toplevel"]).output();
     match output {
@@ -107,5 +141,19 @@ fn git_root(path: &Path) -> Option<PathBuf> {
             log::warn!("Failed to run git in {}: {err}", path.display());
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_repository_inside_the_holder_is_nested() {
+        let holder = Path::new("/code/projects");
+        assert!(nested_below(Path::new("/code/projects/app"), holder));
+        assert!(!nested_below(holder, holder));
+        assert!(!nested_below(Path::new("/code"), holder));
+        assert!(!nested_below(Path::new("/code/other"), holder));
     }
 }
