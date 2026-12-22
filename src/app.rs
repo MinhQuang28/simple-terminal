@@ -84,6 +84,8 @@ pub struct RepodeckApp {
     pub(crate) drag: FileDrag,
     pub(crate) ctx: egui::Context,
     pub(crate) inbox: Inbox,
+    /// Permission requests a system notification offers to answer.
+    pub(crate) asked: Vec<crate::attention::Target>,
     pub(crate) turns: crate::app_turns::TurnTracker,
     /// Set while an action confirmed through a dialog is applied, so it skips its own check.
     pub(crate) confirmed: bool,
@@ -130,6 +132,8 @@ impl RepodeckApp {
         crate::editor::warm_up(&ctx);
         #[cfg(target_os = "macos")]
         crate::app_menu::install("Repodeck", job_tx.clone(), ctx.clone());
+        #[cfg(target_os = "macos")]
+        crate::notification_post::install(job_tx.clone(), ctx.clone());
         let pending_focus = state
             .selected_repo
             .and_then(|id| state.repo(id))
@@ -164,6 +168,7 @@ impl RepodeckApp {
             drag: FileDrag::default(),
             ctx: app_ctx,
             inbox: Inbox::default(),
+            asked: Vec::new(),
             turns: Default::default(),
             confirmed: false,
             quit_confirmed: false,

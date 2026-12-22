@@ -24,7 +24,7 @@ pub fn show(ui: &mut Ui, settings: &mut Settings, permission: &NotificationPermi
         });
         card.row("Test", "Posts a notification now, with the settings above.", |ui| {
             if button(ui, "Send test notification", Tone::Secondary).clicked() {
-                attention::notify("Repodeck", "Notifications are working.", settings.notification_sound);
+                attention::notify("Repodeck", "Notifications are working.", settings.notification_sound, None);
             }
         });
     });

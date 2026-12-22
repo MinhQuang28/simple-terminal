@@ -379,6 +379,11 @@ impl TerminalSession {
         }
     }
 
+    /// Names the pending permission request while it can be answered away from the pane.
+    pub fn approval_ticket(&self) -> Option<Uuid> {
+        self.agent.as_ref().filter(|a| !a.ended())?.ticket()
+    }
+
     /// Answers the agent's permission prompt as the user would at the keyboard: Enter accepts
     /// the highlighted "Yes", Escape declines.
     pub fn answer_approval(&mut self, allow: bool) {

@@ -22,6 +22,7 @@ mod app_layouts;
 #[cfg(target_os = "macos")]
 mod app_menu;
 mod app_notices;
+mod app_notification_reply;
 mod app_open_folder;
 mod app_panes;
 mod app_pr;

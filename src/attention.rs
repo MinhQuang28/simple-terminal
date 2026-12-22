@@ -1,18 +1,36 @@
 use std::sync::Once;
 use std::thread;
 
+use uuid::Uuid;
+
 /// The system alert sound, as the macOS notification API names it.
 #[cfg(target_os = "macos")]
 const SOUND_NAME: &str = "NSUserNotificationDefaultSoundName";
 #[cfg(not(target_os = "macos"))]
 const SOUND_NAME: &str = "message-new-instant";
 
-/// Posts a system notification, with the system alert sound when `sound`; the app's bundle
-/// identity is used when it runs from a bundle.
-pub fn notify(title: &str, body: &str, sound: bool) {
+/// What a system notification is about, for a click on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Target {
+    pub pane: Uuid,
+    /// The permission request it asks to allow or deny.
+    pub ticket: Option<Uuid>,
+}
+
+/// Takes back the notification asking about `target`'s request, once that is settled.
+pub fn withdraw(target: &Target) {
     #[cfg(target_os = "macos")]
     if crate::notification_post::available() {
-        crate::notification_post::post(title, body, sound);
+        crate::notification_post::withdraw(target);
+    }
+}
+
+/// Posts a system notification, with the system alert sound when `sound`; the app's bundle
+/// identity is used when it runs from a bundle. A click on it shows `target`'s pane.
+pub fn notify(title: &str, body: &str, sound: bool, target: Option<Target>) {
+    #[cfg(target_os = "macos")]
+    if crate::notification_post::available() {
+        crate::notification_post::post(title, body, sound, target);
         return;
     }
     static APP: Once = Once::new();

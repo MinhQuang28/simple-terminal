@@ -89,6 +89,10 @@ pub struct AgentEvents {
     session_id: Option<String>,
     /// What the agent is asking permission for, while it waits.
     request: Option<String>,
+    /// Names that very request while it can be answered away from its pane; see [`Self::ticket`].
+    ticket: Option<Uuid>,
+    /// Two requests were pending at once this turn, so which one the agent shows is unknown.
+    overlapped: bool,
     /// What the agent said with its latest status: its last reply, a notification, or an error.
     message: Option<String>,
     /// The first line of the prompt the current turn answers.
@@ -118,6 +122,8 @@ impl AgentEvents {
             status: AgentStatus::Idle,
             session_id: None,
             request: None,
+            ticket: None,
+            overlapped: false,
             message: None,
             prompt: None,
             ended: false,
@@ -186,6 +192,13 @@ impl AgentEvents {
         self.request.as_deref().filter(|_| self.status == AgentStatus::NeedsApproval)
     }
 
+    /// Names the pending request, for an Allow or Deny given somewhere it may have gone stale (a
+    /// system notification). `None` once anything touched the request, and for one whose summary
+    /// leaves something out or that isn't surely the one on screen: those are answered in the pane.
+    pub fn ticket(&self) -> Option<Uuid> {
+        self.ticket.filter(|_| self.status == AgentStatus::NeedsApproval)
+    }
+
     /// The text that came with the current status, e.g. Claude's last reply once it stopped.
     pub fn message(&self) -> Option<&str> {
         self.message.as_deref()
@@ -204,43 +217,54 @@ impl AgentEvents {
             rollout.poll();
         }
         for line in self.log.poll_lines() {
-            let Ok(event) = serde_json::from_str::<Value>(&line) else { continue };
-            let event = crate::antigravity_hooks::as_claude_event(&event).unwrap_or(event);
-            // The wrapper writes this before the agent draws anything, so the pane is laid out
-            // for it from its first frame rather than jumping when its first hook arrives.
-            if let Some(agent) = event[STARTED_KEY].as_str().and_then(Agent::of) {
-                self.kind = Some(agent);
-                self.ended = false;
-                self.announced = true;
-            }
-            if let Some(path) = event["transcript_path"].as_str()
-                && self.rollout.as_ref().is_none_or(|r| r.path() != Path::new(path))
-            {
-                self.rollout = RolloutUsage::open(path);
-            }
-            if let Some(rollout) = &mut self.rollout {
-                rollout.set_model(event["model"].as_str());
-            }
-            if let Some(id) = event["session_id"].as_str() {
-                self.session_id = Some(id.to_string());
-            }
-            if let Some(request) = request_from_event(&event) {
-                self.request = Some(request);
-            }
-            let prompt = event["prompt"].as_str().and_then(crate::prompt_text::task_line);
-            if let Some(prompt) = prompt.as_deref().and_then(first_line) {
-                self.prompt = Some(prompt);
-            }
-            if let Some(status) = status_from_event(&event) {
-                self.status = status;
-                self.message = message_from_event(&event);
-            }
-            // Any hook but the last one means an agent is alive in the pane again.
-            if event["hook_event_name"].is_string() {
-                self.ended = ends_session(&event);
-            }
+            self.apply(&line);
         }
         (self.status != before).then_some(self.status)
+    }
+
+    /// Takes in one event line.
+    fn apply(&mut self, line: &str) {
+        let Ok(event) = serde_json::from_str::<Value>(line) else { return };
+        let event = crate::antigravity_hooks::as_claude_event(&event).unwrap_or(event);
+        // The wrapper writes this before the agent draws anything, so the pane is laid out
+        // for it from its first frame rather than jumping when its first hook arrives.
+        if let Some(agent) = event[STARTED_KEY].as_str().and_then(Agent::of) {
+            self.kind = Some(agent);
+            self.ended = false;
+            self.announced = true;
+        }
+        if let Some(path) = event["transcript_path"].as_str()
+            && self.rollout.as_ref().is_none_or(|r| r.path() != Path::new(path))
+        {
+            self.rollout = RolloutUsage::open(path);
+        }
+        if let Some(rollout) = &mut self.rollout {
+            rollout.set_model(event["model"].as_str());
+        }
+        if let Some(id) = event["session_id"].as_str() {
+            self.session_id = Some(id.to_string());
+        }
+        if let Some(request) = request_from_event(&event) {
+            self.request = Some(request);
+            self.overlapped |= self.status == AgentStatus::NeedsApproval;
+            self.ticket = (!self.overlapped && says_it_all(&event)).then(Uuid::new_v4);
+        }
+        let prompt = event["prompt"].as_str().and_then(crate::prompt_text::task_line);
+        if let Some(prompt) = prompt.as_deref().and_then(first_line) {
+            self.prompt = Some(prompt);
+        }
+        if let Some(status) = status_from_event(&event) {
+            if status != AgentStatus::NeedsApproval {
+                self.ticket = None;
+                self.overlapped = false;
+            }
+            self.status = status;
+            self.message = message_from_event(&event);
+        }
+        // Any hook but the last one means an agent is alive in the pane again.
+        if event["hook_event_name"].is_string() {
+            self.ended = ends_session(&event);
+        }
     }
 
     /// The user has seen the finished result, so "Done" stops asking for attention.
@@ -260,6 +284,7 @@ impl AgentEvents {
 
     /// The user answered a prompt or typed into the pane, so it no longer needs attention.
     pub fn note_user_input(&mut self) {
+        self.ticket = None;
         self.status = match self.status {
             AgentStatus::NeedsInput | AgentStatus::NeedsApproval => AgentStatus::Working,
             AgentStatus::Done | AgentStatus::Error => AgentStatus::Idle,
@@ -270,8 +295,32 @@ impl AgentEvents {
     /// A whole prompt was sent: the agent counts as working before its hook says so, so a
     /// prompt queued right after waits its turn instead of going out on top of this one.
     pub fn note_prompt_sent(&mut self) {
+        self.ticket = None;
         self.status = AgentStatus::Working;
     }
+}
+
+/// Longest detail of a request its summary holds.
+const REQUEST_CHARS: usize = 120;
+
+/// Whether [`request_from_event`]'s summary shows everything that matters about the request: a
+/// whole one-line command, path or address, and no other input (an edit's text, a request's body).
+fn says_it_all(event: &Value) -> bool {
+    let Some(input) = event["tool_input"].as_object() else { return false };
+    let text = |key: &str| input.get(key).and_then(Value::as_str);
+    let Some((shown, detail)) =
+        ["command", "file_path", "pattern", "url"].iter().find_map(|key| Some((*key, text(key)?)))
+    else {
+        return false;
+    };
+    let detail = detail.trim_end();
+    let whole = !detail.is_empty()
+        && detail.chars().count() <= REQUEST_CHARS
+        && !detail.contains(char::is_control);
+    // What a shell call says about itself doesn't change what it runs.
+    let shell = event["tool_name"] == "Bash";
+    let harmless = |key: &str| key == shown || (shell && matches!(key, "description" | "timeout"));
+    whole && input.iter().all(|(key, value)| harmless(key) || value.is_null() || *value == false)
 }
 
 /// Summarises a `PermissionRequest` event as "tool: what", using the tool's most telling input.
@@ -286,7 +335,7 @@ fn request_from_event(event: &Value) -> Option<String> {
         .find_map(|key| input[key].as_str())
         .or_else(|| input.as_object()?.values().find_map(Value::as_str))
         .unwrap_or_default();
-    let detail: String = detail.lines().next().unwrap_or_default().chars().take(120).collect();
+    let detail: String = detail.lines().next().unwrap_or_default().chars().take(REQUEST_CHARS).collect();
     Some(if detail.is_empty() { tool.to_string() } else { format!("{tool}: {detail}") })
 }
 
@@ -419,6 +468,69 @@ mod tests {
         )
         .unwrap();
         assert_eq!(request_from_event(&plain).as_deref(), Some("WebSearch"));
+    }
+
+    /// Has `agent` ask permission for a Bash call with each of `inputs`.
+    fn ask(agent: &mut AgentEvents, inputs: &[&str]) {
+        for input in inputs {
+            let event = r#"{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":"#;
+            agent.apply(&format!("{event}{input}}}"));
+        }
+    }
+
+    #[test]
+    fn a_request_can_be_answered_elsewhere_only_while_it_is_the_one_waiting() {
+        let mut agent = AgentEvents::create(Uuid::new_v4()).unwrap();
+        ask(&mut agent, &[r#"{"command":"npm test"}"#]);
+        let first = agent.ticket();
+        assert!(first.is_some());
+        agent.note_user_input();
+        assert_eq!(agent.ticket(), None, "answered or touched in the pane");
+        ask(&mut agent, &[r#"{"command":"npm test"}"#]);
+        assert!(agent.ticket().is_some() && agent.ticket() != first, "asking again is another request");
+
+        // The agent shows one of the two, and nothing says which.
+        ask(&mut agent, &[r#"{"command":"ls"}"#]);
+        assert_eq!(agent.ticket(), None);
+        agent.note_user_input();
+        ask(&mut agent, &[r#"{"command":"pwd"}"#]);
+        assert_eq!(agent.ticket(), None, "the other one may still be on screen");
+
+        let mut agent = AgentEvents::create(Uuid::new_v4()).unwrap();
+        ask(&mut agent, &[r#"{"command":"ls"}"#, r#"{"command":"pwd"}"#]);
+        assert_eq!(agent.ticket(), None);
+    }
+
+    #[test]
+    fn a_request_whose_summary_hides_something_is_answered_in_its_pane() {
+        let long = format!(r#"{{"command":"echo {}"}}"#, "x".repeat(200));
+        for input in [
+            r#"{"command":"echo hi\nrm -rf build"}"#,
+            r#"{"command":"ls","dangerouslyDisableSandbox":true}"#,
+            r#"{"plan":"Do it"}"#,
+            "{}",
+            &long,
+        ] {
+            let mut agent = AgentEvents::create(Uuid::new_v4()).unwrap();
+            ask(&mut agent, &[input]);
+            assert_eq!(agent.status(), AgentStatus::NeedsApproval);
+            assert_eq!(agent.ticket(), None, "{input}");
+        }
+    }
+
+    #[test]
+    fn a_request_is_answered_elsewhere_only_when_all_its_inputs_are_shown() {
+        let says = |tool: &str, input: &str| {
+            let event = format!(r#"{{"tool_name":"{tool}","tool_input":{input}}}"#);
+            says_it_all(&serde_json::from_str(&event).unwrap())
+        };
+        assert!(says("Bash", r#"{"command":"ls","description":"List files","timeout":5000}"#));
+        assert!(says("Bash", r#"{"command":"ls","dangerouslyDisableSandbox":false}"#));
+        assert!(says("Read", r#"{"file_path":"/a"}"#));
+        assert!(!says("Edit", r#"{"file_path":"/a","old_string":"x","new_string":"y"}"#));
+        assert!(!says("Write", r#"{"file_path":"/a","content":"x"}"#));
+        assert!(!says("mcp__api__call", r#"{"url":"https://a.b","method":"DELETE"}"#));
+        assert!(!says("mcp__api__call", r#"{"url":"https://a.b","description":"x"}"#));
     }
 
     #[test]

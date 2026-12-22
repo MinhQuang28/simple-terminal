@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::agent_events::AgentStatus;
 use crate::app::RepodeckApp;
-use crate::attention;
+use crate::attention::{self, Target};
 use crate::inbox::Source;
 use crate::shell_events::Finished;
 
@@ -69,13 +69,24 @@ impl RepodeckApp {
                 tab.settled = false;
                 self.dirty = true;
             }
+            // What is asked for, which the status itself comes without.
+            let session = self.pool.get(source.pane).filter(|_| status == AgentStatus::NeedsApproval);
+            let request = session.and_then(|s| s.approval_request()).filter(|_| detail.is_empty());
+            let detail = request.map_or(detail, str::to_string);
+            let ticket = session.and_then(|s| s.approval_ticket());
             let settings = &self.state.settings;
             if !watching && settings.notifications && self.inbox.allow_system_notice(source.pane) {
                 let body = if detail.is_empty() { &tab_title } else { &detail };
-                attention::notify(&format!("{repo_name} · {label}"), body, settings.notification_sound);
+                let target = Target { pane: source.pane, ticket };
+                let title = format!("{repo_name} · {label}");
+                attention::notify(&title, body, settings.notification_sound, Some(target));
+                if let Some(ticket) = ticket {
+                    self.note_asked(source.pane, ticket);
+                }
             }
             self.inbox.push(source, status, &label, format!("{repo_name} · {tab_title}"), detail);
         }
+        self.withdraw_answered();
         if window_focused {
             for pane in visible {
                 self.inbox.mark_pane_read(*pane);
@@ -158,7 +169,7 @@ impl RepodeckApp {
             None => {
                 let nowhere = Source { repo: Uuid::nil(), tab: Uuid::nil(), pane: Uuid::nil() };
                 if self.state.settings.notifications {
-                    attention::notify("Repodeck", &text, self.state.settings.notification_sound);
+                    attention::notify("Repodeck", &text, self.state.settings.notification_sound, None);
                 }
                 self.inbox.push(nowhere, AgentStatus::NeedsInput, "Notification", String::new(), text);
             }
