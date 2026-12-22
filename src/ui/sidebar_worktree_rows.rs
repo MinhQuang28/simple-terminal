@@ -20,7 +20,13 @@ const ROW_HEIGHT: f32 = 30.0;
 /// A worktree's branch and activity; clicking shows the worktree. `last` ends the tree guide.
 pub fn worktree_row(ui: &mut Ui, row: &RepoRow, selected: bool, last: bool, actions: &mut Vec<Action>) {
     let repo = row.repo;
-    let branch = row.status.map_or(repo.name.as_str(), |s| s.branch.as_str());
+    // On no branch, the folder is what tells it apart.
+    let detached = format!("{} (detached)", repo.name);
+    let branch = match row.status {
+        Some(status) if status.branch == "(detached)" => detached.as_str(),
+        Some(status) => status.branch.as_str(),
+        None => repo.name.as_str(),
+    };
     let (response, ()) = row_sized(ui, selected, ROW_INDENT, ROW_HEIGHT, |ui| {
         // Indicators go first so the branch name truncates to the space they leave.
         right_aligned(ui, |ui| {

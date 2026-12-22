@@ -141,7 +141,11 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
   `fix/login-timeout`, suggested by Claude Haiku). "New worktree on a branch…" takes a name or an
   existing branch instead. Gitignored files matched by `.worktreeinclude` are copied over, your
   setup command runs in a shell tab beside Claude, and the repo's Claude history is copied so its
-  conversations can be resumed there. Remove it (and its merged branch) when done.
+  conversations can be resumed there. Remove it (and its merged branch) when done. Claude in a pane
+  can't make worktrees of its own (`git worktree add`, isolated agents): it is told to work in the
+  repo's folder or use `repodeck worktree`, so nothing is built where you don't see it. Any other
+  worktree on disk, made in a temporary folder or while Repodeck was closed too, gets its row in the
+  sidebar, until you take it out.
 - **Pull from the status bar** — when the remote has commits the folder lacks, a "Pull 8" button
   beside the branch fetches them.
 - **Pull requests** — see the branch's PR and CI state (via `gh`), open a new PR, or hand a failed
@@ -346,6 +350,7 @@ script/package-release.sh --publish
 | `src/chat_files.rs`            | Files attached to a Claude conversation, from its transcript     |
 | `src/claude_history.rs`        | Past Claude conversations per repo                               |
 | `src/worktree.rs`              | Git worktree creation and removal                                |
+| `src/worktree_guard.rs`        | Turns down worktrees Claude makes outside Repodeck               |
 | `src/worktree_include.rs`      | Copying `.worktreeinclude` matches into a new worktree           |
 | `src/worktree_branch_name.rs`  | Temporary worktree branches and naming them after the task       |
 | `src/socket_api.rs`            | The `repodeck` CLI's socket                                      |

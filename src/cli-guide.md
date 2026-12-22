@@ -47,8 +47,14 @@ ready, so poll `worktree list` or `tabs` for it. `remove` refuses uncommitted ch
 refuses a branch with commits the default branch doesn't contain (a squash-merged branch counts
 as such).
 
-Make worktrees with `repodeck worktree`, not `git worktree add` or your own worktree tool: those
-only get listed in the sidebar a moment later, without a tab or the repo's setup command.
+Work in the repo's own folder unless the user asks for a worktree or the work really needs a
+checkout of its own. Make worktrees only with `repodeck worktree`: the user sees those in the
+sidebar. `git worktree add`, `EnterWorktree` and agents isolated in a worktree are turned down
+inside Repodeck; don't get around that with a clone, a script or a temporary folder.
+
+When work done elsewhere is merged, bring it into the user's folder too: `git -C <repo> pull
+--ff-only`, which keeps their uncommitted edits. If it refuses, leave the folder alone and tell the
+user which branch or path holds the code.
 
 To move your own work into a worktree rather than hand it to a new agent: run
 `repodeck worktree new --branch <name> --no-tab`, wait for its path in `worktree list`, run

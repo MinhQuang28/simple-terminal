@@ -1,11 +1,14 @@
 use uuid::Uuid;
 
 use crate::app::{Job, RepodeckApp};
+use crate::app_open_folder::same_dir;
 use crate::claude_history;
 use crate::model::PaneKind;
 use crate::ui::dialogs::Dialog;
+use crate::ui::toast;
 use crate::ui::worktree_dialogs::{OpenWorktree, RemoveWorktree};
 use crate::worktree::{self, BranchFate};
+use crate::worktree_discovery::Found;
 use crate::{shell_env, worktree_branch_name};
 
 impl RepodeckApp {
@@ -49,11 +52,17 @@ impl RepodeckApp {
                     for warning in warnings {
                         app.report_error("Worktree copy incomplete", warning);
                     }
+                    app.state.hidden_worktrees.retain(|hidden| *hidden != path);
+                    // Noticed on disk already, it has its row and was announced.
+                    let listed = app.state.projects.iter().flat_map(|p| &p.repos).any(|r| r.path == path);
                     let id = app.add_repo_to(project, &path);
                     if let Some(new) = app.state.repo_mut(id) {
                         new.setup_command = setup;
                         new.temp_branch = temp.then(|| branch.clone());
                         new.worktree_of = Some(owner).filter(|o| *o != id);
+                    }
+                    if !listed {
+                        app.reveal_worktree(id);
                     }
                     app.start_setup(id);
                     match task {
@@ -135,22 +144,44 @@ impl RepodeckApp {
         self.focus_active_pane();
     }
 
-    /// Shows a worktree made outside the app (by `git worktree add` or an agent's own tool) under
-    /// the repo at `repo`, leaving the view as is. A throwaway one in a temporary folder is left
-    /// out; the worktree list still opens it.
-    pub(crate) fn adopt_worktree(&mut self, repo: &std::path::Path, path: &std::path::Path) {
-        if crate::worktree_discovery::is_temporary(path) {
+    /// Shows a worktree made outside the app (by `git worktree add`, an agent's own tool or before
+    /// the app started) under its repo, leaving the view as is. One the user took out of the
+    /// sidebar stays out until it is made anew.
+    pub(crate) fn adopt_worktree(&mut self, found: &Found) {
+        if found.new {
+            self.state.hidden_worktrees.retain(|path| *path != found.path);
+        }
+        let repos = || self.state.projects.iter().flat_map(|p| &p.repos);
+        if self.state.hidden_worktrees.contains(&found.path) || repos().any(|r| same_dir(&r.path, &found.path)) {
             return;
         }
-        let from = self.state.projects.iter().flat_map(|p| &p.repos).find(|r| r.path == repo).map(|r| r.id);
-        if let Some(from) = from {
-            self.list_worktree(from, path);
+        let Some(from) = repos().find(|r| r.path == found.repo).map(|r| r.id) else { return };
+        let id = self.list_worktree(from, &found.path);
+        if found.new {
+            self.reveal_worktree(id);
         }
+    }
+
+    /// Makes sure the row of the worktree just made is on screen, unfolding what it is in, and
+    /// says so.
+    fn reveal_worktree(&mut self, id: Uuid) {
+        let Some(worktree) = self.state.repo(id) else { return };
+        let (name, owner) = (worktree.name.clone(), worktree.worktree_of);
+        let project = self.state.projects.iter_mut().find(|p| p.repos.iter().any(|r| r.id == id));
+        project.into_iter().for_each(|p| p.collapsed = false);
+        let owner = owner.and_then(|owner| self.state.repo_mut(owner));
+        let under = owner.map(|repo| {
+            repo.tabs_collapsed = false;
+            format!(" under {}", repo.name)
+        });
+        toast::info(&self.ctx, format!("New worktree {name}, in the sidebar{}", under.unwrap_or_default()));
+        self.dirty = true;
     }
 
     /// The sidebar's repo for the checkout at `path`, added to `from`'s project (nested under the
     /// main checkout, with the same setup command) when it isn't there yet.
     pub(crate) fn list_worktree(&mut self, from: Uuid, path: &std::path::Path) -> Uuid {
+        self.state.hidden_worktrees.retain(|hidden| hidden != path);
         let known = self.state.projects.iter().flat_map(|p| &p.repos).find(|r| r.path == path).map(|r| r.id);
         known.unwrap_or_else(|| {
             let project =

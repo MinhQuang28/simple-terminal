@@ -119,7 +119,7 @@ impl RepodeckApp {
 }
 
 /// Whether both name one directory; git reports its root with symlinks resolved.
-fn same_dir(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_dir(a: &Path, b: &Path) -> bool {
     a == b || a.canonicalize().is_ok_and(|a| b.canonicalize().is_ok_and(|b| a == b))
 }
 

@@ -61,13 +61,17 @@ impl AgentStatus {
 /// newline-terminated, to the file named by `EVENTS_VAR`, and saves the status line JSON of an
 /// agent started in `cwd`. It also turns off Claude Code's wheel acceleration: it ramps the step
 /// up with every consecutive wheel event, which turns a trackpad's stream of small events into
-/// ever larger jumps the longer a flick lasts. With `hide_api_keys`, the settings also blank the
+/// ever larger jumps the longer a flick lasts. Before a tool runs, `worktree_guard` has its say. With `hide_api_keys`, the settings also blank the
 /// API key variables, in case the user's shell start-up files export them.
 pub fn hooks_settings(cwd: &Path, hide_api_keys: bool) -> String {
     let hook =
         json!([{ "hooks": [{ "type": "command", "command": format!("(cat; echo) >> \"${EVENTS_VAR}\"") }] }]);
-    let hooks: serde_json::Map<String, Value> =
+    let mut hooks: serde_json::Map<String, Value> =
         HOOKED_EVENTS.iter().map(|event| (event.to_string(), hook.clone())).collect();
+    hooks.insert("PreToolUse".into(), crate::worktree_guard::hook());
+    if let Some(at_start) = hooks["SessionStart"][0]["hooks"].as_array_mut() {
+        at_start.push(crate::worktree_guard::rules_hook());
+    }
     let mut settings = json!({
         "hooks": hooks,
         "statusLine": claude_status_line::settings(cwd),

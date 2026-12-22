@@ -101,6 +101,12 @@ impl RepodeckApp {
                     self.dialog = Some(Dialog::Confirm { title, body, ok: "Remove", action });
                     return;
                 }
+                // Taken out on purpose, a worktree isn't put back when it is found on disk again.
+                if repo.worktree_of.is_some() || crate::worktree::is_worktree(&repo.path) {
+                    let path = repo.path.canonicalize().unwrap_or_else(|_| repo.path.clone());
+                    self.state.hidden_worktrees.retain(|hidden| *hidden != path && hidden.exists());
+                    self.state.hidden_worktrees.push(path);
+                }
                 for p in &mut self.state.projects {
                     p.repos.retain(|r| r.id != id);
                 }

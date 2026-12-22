@@ -1,8 +1,17 @@
-//! Notices worktrees made outside Repodeck (`git worktree add`, an agent's own worktree tool), so
-//! the sidebar can show them like the ones it makes itself.
+//! Notices worktrees made outside Repodeck (`git worktree add`, an agent's own worktree tool), while
+//! it runs or before it was started, so the sidebar shows every one there is.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+
+/// A worktree of `repo` to show.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Found {
+    pub repo: PathBuf,
+    pub path: PathBuf,
+    /// Made just now, rather than there when the repo was first listed.
+    pub new: bool,
+}
 
 /// The checkouts each watched repo had when last listed.
 #[derive(Default)]
@@ -11,20 +20,20 @@ pub struct Discovery {
 }
 
 impl Discovery {
-    /// Records the checkouts of `repo` and returns those that appeared since its last listing.
-    /// The first listing is only a baseline, so worktrees the user closed earlier stay closed; an
-    /// empty one (git failed) is ignored.
-    pub fn appeared(&mut self, repo: &Path, checkouts: Vec<PathBuf>) -> Vec<PathBuf> {
-        if checkouts.is_empty() {
-            return Vec::new();
-        }
+    /// Records the checkouts of `repo`, its main one first, and returns the worktrees that appeared
+    /// since its last listing, or on the first one all there are. A worktree's own first listing
+    /// returns none, as its main checkout speaks for them. An empty listing (git failed) is ignored.
+    pub fn found(&mut self, repo: &Path, root: &Path, checkouts: Vec<PathBuf>) -> Vec<Found> {
+        let Some(main) = checkouts.first().cloned() else { return Vec::new() };
         let before = self.seen.get(repo);
-        let new = match before {
-            Some(before) => checkouts.iter().filter(|c| !before.contains(*c)).cloned().collect(),
-            None => Vec::new(),
+        let shows = |path: &&PathBuf| match before {
+            Some(before) => !before.contains(*path),
+            None => root == main && **path != main,
         };
+        let found = |path: &PathBuf| Found { repo: repo.into(), path: path.clone(), new: before.is_some() };
+        let found = checkouts.iter().filter(shows).map(found).collect();
         self.seen.insert(repo.to_path_buf(), checkouts.into_iter().collect());
-        new
+        found
     }
 
     pub fn retain(&mut self, repos: &[PathBuf]) {
@@ -40,14 +49,6 @@ pub fn is_link_file(path: &Path) -> bool {
         && parts.next().is_some_and(|p| p == ".git")
 }
 
-/// Whether `path` is in a temporary folder. A worktree there is a throwaway (an agent checking a
-/// commit on a clean checkout), so it gets no sidebar row of its own accord.
-pub fn is_temporary(path: &Path) -> bool {
-    const ROOTS: [&str; 6] =
-        ["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp", "/var/folders", "/private/var/folders"];
-    ROOTS.iter().any(|root| path.starts_with(root)) || path.starts_with(std::env::temp_dir())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -57,17 +58,25 @@ mod tests {
     }
 
     #[test]
-    fn reports_only_checkouts_added_after_the_baseline() {
+    fn finds_every_worktree_at_first_and_then_the_ones_added() {
         let mut discovery = Discovery::default();
         let repo = Path::new("/r");
-        assert!(discovery.appeared(repo, paths(&["/r", "/r-old"])).is_empty());
-        assert_eq!(discovery.appeared(repo, paths(&["/r", "/r-old", "/r-new"])), paths(&["/r-new"]));
-        assert!(discovery.appeared(repo, paths(&["/r", "/r-old", "/r-new"])).is_empty());
+        let mut found = |list: &[&str]| -> Vec<(String, bool)> {
+            let found = discovery.found(repo, repo, paths(list));
+            found.into_iter().map(|f| (f.path.display().to_string(), f.new)).collect()
+        };
+        assert_eq!(found(&["/r", "/tmp/old"]), [("/tmp/old".into(), false)]);
+        assert_eq!(found(&["/r", "/tmp/old", "/r-new"]), [("/r-new".into(), true)]);
+        assert!(found(&["/r", "/tmp/old", "/r-new"]).is_empty());
         // A failed listing must not make every checkout look new afterwards.
-        assert!(discovery.appeared(repo, Vec::new()).is_empty());
-        assert!(discovery.appeared(repo, paths(&["/r", "/r-new"])).is_empty());
+        assert!(found(&[]).is_empty());
+        assert!(found(&["/r", "/r-new"]).is_empty());
         // Removed and made again at the same path counts as new.
-        assert_eq!(discovery.appeared(repo, paths(&["/r", "/r-old", "/r-new"])), paths(&["/r-old"]));
+        assert_eq!(found(&["/r", "/tmp/old", "/r-new"]), [("/tmp/old".into(), true)]);
+
+        let worktree = Path::new("/r-new");
+        let listed = discovery.found(worktree, worktree, paths(&["/r", "/tmp/old", "/r-new"]));
+        assert!(listed.is_empty(), "its main checkout lists them");
     }
 
     #[test]
@@ -75,15 +84,5 @@ mod tests {
         assert!(is_link_file(Path::new("/r/.git/worktrees/feat/gitdir")));
         assert!(!is_link_file(Path::new("/r/.git/worktrees/feat/HEAD")));
         assert!(!is_link_file(Path::new("/r/worktrees/feat/gitdir")));
-    }
-
-    #[test]
-    fn tells_throwaway_worktrees_from_kept_ones() {
-        assert!(is_temporary(Path::new("/private/tmp/claude-501/s/1/scratchpad/head-check")));
-        assert!(is_temporary(Path::new("/private/var/folders/xj/abc/T/review")));
-        assert!(is_temporary(&std::env::temp_dir().join("review")));
-        assert!(!is_temporary(Path::new("/Users/me/code/app-feat")));
-        assert!(!is_temporary(Path::new("/Users/me/code/app/.claude/worktrees/agent-1")));
-        assert!(!is_temporary(Path::new("/tmpfiles/app-feat")));
     }
 }

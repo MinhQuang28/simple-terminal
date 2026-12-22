@@ -542,8 +542,8 @@ impl eframe::App for RepodeckApp {
         while let Ok(job) = self.jobs.try_recv() {
             job(self);
         }
-        for (repo, path) in self.git.take_discovered() {
-            self.adopt_worktree(&repo, &path);
+        for found in self.git.take_discovered() {
+            self.adopt_worktree(&found);
         }
         for path in self.git.take_gone() {
             self.drop_removed_worktree(&path);

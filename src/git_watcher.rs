@@ -14,7 +14,7 @@ use crate::git_ignore;
 use crate::git_status::{GitStatus, read_status};
 use crate::window_activity;
 use crate::worktree;
-use crate::worktree_discovery::{self, Discovery};
+use crate::worktree_discovery::{self, Discovery, Found};
 
 /// Bursts of file events (a build, a checkout) collapse into one status run.
 const DEBOUNCE: Duration = Duration::from_millis(500);
@@ -37,9 +37,8 @@ enum Msg {
 #[derive(Default)]
 struct Shared {
     statuses: HashMap<PathBuf, Arc<GitStatus>>,
-    /// Worktrees made outside the app since they were last taken: the repo that showed them, and
-    /// their folder.
-    discovered: Vec<(PathBuf, PathBuf)>,
+    /// Worktrees found since they were last taken.
+    discovered: Vec<Found>,
     /// Watched folders that were gone at the last check and not taken since.
     gone: Vec<PathBuf>,
 }
@@ -89,7 +88,7 @@ impl GitWatcher {
     }
 
     /// Worktrees of watched repos that were made outside the app, each reported once.
-    pub fn take_discovered(&self) -> Vec<(PathBuf, PathBuf)> {
+    pub fn take_discovered(&self) -> Vec<Found> {
         self.shared.lock().map(|mut s| std::mem::take(&mut s.discovered)).unwrap_or_default()
     }
 
@@ -227,7 +226,8 @@ impl Worker {
         let old = self.shared.lock().ok().and_then(|s| s.statuses.get(path).cloned());
         status.merged = match &old {
             Some(old) if !recheck_merged && old.oid == status.oid => old.merged,
-            _ => worktree::is_worktree(path) && worktree::is_merged(path),
+            // Only a branch gets merged; a checkout on none sits on a commit that is there already.
+            _ => status.branch != "(detached)" && worktree::is_worktree(path) && worktree::is_merged(path),
         };
         let Ok(mut shared) = self.shared.lock() else { return false };
         if let Some(old) = old {
@@ -242,7 +242,7 @@ impl Worker {
         true
     }
 
-    /// Queues the worktrees of `repo` that appeared since it was last listed. A folder inside a
+    /// Queues the worktrees of `repo` the sidebar may not have yet (see `Discovery::found`). A folder inside a
     /// repository is skipped: its worktrees belong to the checkout around it.
     fn discover(&self, discovery: &mut Discovery, repo: &Path) -> bool {
         let checkouts: Vec<_> = worktree::list(repo).into_iter().map(|c| c.path).collect();
@@ -250,10 +250,11 @@ impl Worker {
         if !checkouts.contains(&root) {
             return false;
         }
-        let new = discovery.appeared(repo, checkouts);
+        let found = discovery.found(repo, &root, checkouts);
+        let any = !found.is_empty();
         let Ok(mut shared) = self.shared.lock() else { return false };
-        shared.discovered.extend(new.iter().map(|path| (repo.to_path_buf(), path.clone())));
-        !new.is_empty()
+        shared.discovered.extend(found);
+        any
     }
 
     /// Queues the watched folders that are gone, so a worktree removed outside the app can leave
@@ -400,16 +401,17 @@ mod tests {
                 thread::sleep(Duration::from_millis(50));
             }
         };
-        until(&|| watcher.status(&main).is_some());
-        // The baseline listing follows the first status at once.
-        thread::sleep(Duration::from_millis(500));
-        git(&["worktree", "add", "-q", "-b", "new", new.to_str().unwrap()]);
         let found = std::cell::RefCell::new(Vec::new());
-        until(&|| {
-            found.borrow_mut().extend(watcher.take_discovered());
-            !found.borrow().is_empty()
-        });
-        assert_eq!(found.into_inner(), [(main.clone(), new)], "the worktree made before stays unlisted");
+        let next = || {
+            until(&|| {
+                found.borrow_mut().extend(watcher.take_discovered());
+                !found.borrow().is_empty()
+            });
+            found.take()
+        };
+        assert_eq!(next(), [Found { repo: main.clone(), path: old, new: false }], "made before");
+        git(&["worktree", "add", "-q", "--detach", new.to_str().unwrap()]);
+        assert_eq!(next(), [Found { repo: main.clone(), path: new, new: true }]);
         std::fs::remove_dir_all(root).unwrap();
     }
 

@@ -207,6 +207,9 @@ pub struct AppState {
     /// Tasks given to two agents whose results haven't been chosen between yet.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub comparisons: Vec<crate::comparison::Comparison>,
+    /// Worktrees the user took out of the sidebar; every other one on disk is shown.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hidden_worktrees: Vec<PathBuf>,
 }
 
 impl Default for AppState {
@@ -221,6 +224,7 @@ impl Default for AppState {
             agents_sort: AgentsSort::default(),
             closed_tabs: Vec::new(),
             comparisons: Vec::new(),
+            hidden_worktrees: Vec::new(),
         }
     }
 }
