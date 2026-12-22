@@ -24,6 +24,11 @@ pub fn presets() -> Vec<Theme> {
             0x1b1e25, 0xe06c75, 0x7fc98a, 0xe0b060, 0x5aa8f0, 0xb994e6, 0x5fbfc9, 0xb9bec9,
             0x5a6170, 0xee8089, 0x98d9a2, 0xf0c674, 0x7dbcf5, 0xcbaaf0, 0x7dd3dc, 0xe4e7ed,
         ]),
+        // Slate Soft lifted a few steps: a lighter background and clearer text, hints included.
+        theme("Slate Bright", 0x303742, 0xe4e8ef, 0xf0b48a, 0x4a5d80, [
+            0x232831, 0xf2919a, 0x9fdca8, 0xf0cb80, 0x86c0f8, 0xcfb3f5, 0x86d6e0, 0xd3d8e1,
+            0x9ea7b7, 0xf7a6ad, 0xb3e6ba, 0xf6d899, 0xa0cefa, 0xdcc6f8, 0xa0e2ea, 0xeaedf3,
+        ]),
         // For long hours of reading: warm grey on a warm dark background, with hues of one even,
         // muted brightness. Text stays between readable and glaring, see the test below.
         theme("Calm Dark", 0x252220, 0xcac5bc, 0xdeac7d, 0x3c4958, [
@@ -82,6 +87,16 @@ pub fn presets() -> Vec<Theme> {
             0x073642, 0xdc322f, 0x859900, 0xb58900, 0x268bd2, 0xd33682, 0x2aa198, 0xeee8d5,
             0x002b36, 0xcb4b16, 0x586e75, 0x657b83, 0x839496, 0x6c71c4, 0x93a1a1, 0xfdf6e3,
         ]),
+        // Light without the glare of white paper: a warm and a cool background, and a palette dark
+        // enough to read on it, whites included.
+        theme("Paper Light", 0xf6f1e7, 0x3b3a36, 0xb4552d, 0xd9dfe6, [
+            0x3b3a36, 0xb3362f, 0x3f7132, 0x8a5a00, 0x2766a8, 0x8b4497, 0x1c7174, 0x66635b,
+            0x716d64, 0xa52a24, 0x346427, 0x7a4f00, 0x1d5896, 0x7c3788, 0x136366, 0x4a4842,
+        ]),
+        theme("Mist Light", 0xeef1f5, 0x303846, 0x2563b8, 0xc9d8ee, [
+            0x303846, 0xb8323f, 0x27704a, 0x865600, 0x2563b8, 0x7d47b0, 0x11707f, 0x5b6575,
+            0x667080, 0xa82834, 0x1e633f, 0x764b00, 0x1c559f, 0x6f3aa1, 0x0b6270, 0x434c5a,
+        ]),
         theme("Solarized Light", 0xfdf6e3, 0x657b83, 0x586e75, 0xeee8d5, [
             0x073642, 0xdc322f, 0x859900, 0xb58900, 0x268bd2, 0xd33682, 0x2aa198, 0xeee8d5,
             0x002b36, 0xcb4b16, 0x586e75, 0x657b83, 0x839496, 0x6c71c4, 0x93a1a1, 0xfdf6e3,
@@ -100,7 +115,15 @@ mod tests {
 
     #[test]
     fn long_reading_themes_are_neither_faint_nor_glaring() {
-        for name in ["Calm Dark", "Everforest Dark", "Gruvbox Material", "Kanagawa Dragon"] {
+        for name in [
+            "Calm Dark",
+            "Everforest Dark",
+            "Gruvbox Material",
+            "Kanagawa Dragon",
+            "Slate Bright",
+            "Paper Light",
+            "Mist Light",
+        ] {
             let theme = presets().into_iter().find(|t| t.name == name).unwrap();
             let (bg, fg) = (theme.background.color(), theme.foreground.color());
             assert!((7.0..=11.0).contains(&ratio(fg, bg)), "{name} body text: {}", ratio(fg, bg));
