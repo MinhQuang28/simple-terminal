@@ -14,7 +14,9 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
   (movable to another repo from the tab's menu), and split any tab into panes (⌘D right, ⇧⌘D
   down, ⇧⌘↩ to zoom one). Closed tabs can be reopened (⌥⌘T), even after a restart.
 - **Fast, faithful terminal** — GPU-drawn grid on `alacritty_terminal`, true color, mouse reporting,
-  clickable links, in-pane search (⌘F), box-drawing and powerline glyphs drawn as seamless shapes.
+  clickable links (⌘-hover the path of an image to see it), in-pane search (⌘F), box-drawing and powerline glyphs drawn as seamless shapes.
+  Shift+click or Shift+drag extends a selection, ⌘A selects the whole output, and in a split tab the panes you
+  aren't typing in are dimmed (Settings → Terminal).
 - **Shell integration** — knows each command's start, end and exit status; long commands report
   when they finish.
 - **Program icons** — each tab and sidebar row shows what runs in it (Claude, Codex, Neovim,
@@ -23,13 +25,13 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
   fuzzy-finds any file in the repo.
 - **Rearrange panes** — ⌃⇧⌘ + arrow swaps the active pane with its neighbour. ⌘T opens a terminal
   in the active pane's folder.
-- **Launch presets** (Settings → Agent) — commands such as `npm run dev` or `codex` in each repo's
+- **Launch presets** (Settings → Presets & layouts) — commands such as `npm run dev` or `codex` in each repo's
   **+** menu, run in a terminal or as an agent with status. A terminal preset's command runs
   again when the pane is restored or restarted.
 - **Saved layouts** — "Save layout…" in a tab's menu keeps its splits and what each pane runs
   (e.g. dev server | agent / shell); open it again from any repo's **+** menu or the palette, or
   pick it under the repo's "When opened, start" so the repo starts with it. Listed with a thumbnail
-  in Settings → Agent.
+  in Settings → Agents.
 - **Dev server links** — when a terminal prints a `localhost` URL and the port is listening, its
   tab shows a `:PORT` chip that opens it in the browser.
 - **Search all terminals** (⌥⌘F) — one query over every pane's output, matches grouped by pane;
@@ -49,18 +51,18 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
 - **Built-in viewer** — for reading and light edits: syntax highlighting in VS Code's Dark+ colours (Light+ on light themes), find (⌘F), go to line (⌘L),
   optional word wrap — and a rendered **Markdown preview**. Real editing goes to VS Code: ⌘⏎ opens
   the file there at the cursor, and ⌘-clicked `file:line` paths in a terminal open there too (any
-  other editor command can be set in Settings → Terminal → Editor). Gitignored files are hidden; the ⊘
+  other editor command can be set in Settings → Editor). Gitignored files are hidden; the ⊘
   button in the top bar lists them too, muted.
-- **Paste images** straight into a pane; they are saved to a temp file whose path is typed for you.
+- **Paste images** straight into a pane; they are saved to a temp file whose path is typed for you, with a thumbnail above the prompt until you send it (click to open). Files copied in Finder or dropped on a pane paste their full path, images among them with a thumbnail too.
 - **Finder integration** — drop folders on the sidebar, or use Finder's Services menu
   ("New Repodeck Terminal at Folder").
-- 11 built-in themes (Repodeck Dark, One Dark, Dracula, Catppuccin, Tokyo Night, Nord, Gruvbox,
-  Solarized, GitHub Light…); any installed monospace font for the terminal, and the macOS
+- 20 built-in themes (Repodeck Dark, Slate Bright, One Dark, Dracula, Catppuccin, Tokyo Night, Nord,
+  Gruvbox, Paper Light, Mist Light, GitHub Light…); any installed monospace font for the terminal, and the macOS
   interface font (SF Pro) or any installed font, at its own size, for the interface.
 
 ### Coding agents
 
-- **Agents overview** (⇧⌘A, or ⊞ in the Agents header) — every agent on one sheet: status and for
+- **Agents overview** (⇧⌘A, or ⊞ in the Agents list) — every agent on one sheet: status and for
   how long, task, model, context use and where it runs, the ones needing you first; approvals can
   be answered from it. Health checks flag an agent working with no output for 10 minutes,
   waiting on you for 5, past 80% context, a failed turn, an exited process or a paused queue —
@@ -89,17 +91,20 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
   reports as well.
 - **Tabs named after the work** — a tab takes Claude's own summary of the task, and when the
   agent leaves that stale across a turn, the prompt the turn answered.
-- **Agents view** — the sidebar's *Agents* switch lists every agent tab across projects, the
-  ones waiting on you first; pin tabs to the top. A folded project still shows a busy dot and the
+- **Agents list** — the *Agents* button at the foot of the sidebar shows how many run and whether
+  one works or needs you, and opens the list across projects, the ones waiting on you first; pin
+  tabs to the top. A folded project still shows a busy dot and the
   most pressing status inside it.
 - **Peek** — right-click a tab (or *Peek* in the inbox) to watch its pane live over the current
   tab without switching; *Go to* switches there. ⌘-click a pane id printed in a terminal (by
   `repodeck split` or `repodeck list`) to peek at that pane.
-- **Settle tabs** — put a tab away from the sidebar while it keeps running; it comes back when
+- **Settle tabs** ("Hide until it needs you" in a tab's menu) — put a tab away from the sidebar
+  while it keeps running; it comes back when
   its agent needs you.
 - **Inbox & notifications** — a bell lists every agent that finished or needs you, with what it
   said; allow or deny
-  permission prompts without switching panes; ⌃⌘N jumps to the next pane needing attention.
+  permission prompts without switching panes, also from the system notification when it shows the
+  whole request (anything longer opens the pane); a click on a notification goes to its pane; ⌃⌘N jumps to the next pane needing attention.
 - **Subscription usage** — a gauge in the top bar opens a card with your Pro/Max **session and
   weekly limits** (per-model weekly limits too), how much is left, when each resets, and the active
   pane's context-window use, taken from Claude Code's own status line JSON. Your own `statusLine`
@@ -109,6 +114,10 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
 - **Prompt library** — reusable prompts, plus the skills (yours, the repo's and installed
   plugins', with what each does and a filter) and MCP servers available in the repo; "Use" types a
   skill's command into the agent.
+- **Compare two agents** (repo menu or palette) — give one task to two agents (Claude twice, or a
+  launch preset such as Codex), each in a worktree of its own from the same commit; "Comparison
+  results" shows what each changed and both diffs side by side. Keeping one deletes the other's
+  worktree and branch, after asking.
 - **Diff review** — view a file's changes, comment on lines, and send the diff with your notes to Claude.
 
 ### Git & GitHub
@@ -164,7 +173,7 @@ repodeck --skill                   # the guide for agents driving Repodeck, ever
 ```
 
 `open` and `claude` print the new pane's id. An agent started by another agent this way is
-listed under it in the Agents view, and its finished turns go to that agent rather than to your
+listed under it in the Agents list, and its finished turns go to that agent rather than to your
 inbox.
 
 On first launch Repodeck adds a small `repodeck` skill to `~/.claude/skills` (when Claude Code
