@@ -150,7 +150,10 @@ fn target_list(ui: &mut Ui, dialog: &mut BroadcastDialog, targets: &[Target]) {
                     }
                     _ => {
                         let kind = if target.agent { "Ready" } else { "Terminal" };
-                        ui.label(RichText::new(kind).size(TEXT_CAPTION).color(muted(ui)));
+                        ui.add(
+                            eframe::egui::Label::new(RichText::new(kind).size(TEXT_CAPTION).color(muted(ui)))
+                                .truncate(),
+                        );
                     }
                 });
             });

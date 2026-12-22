@@ -226,7 +226,7 @@ fn hints(ui: &mut Ui, note: Option<&str>) {
     }
     if let Some(note) = note {
         child.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.label(RichText::new(note).size(TEXT_CAPTION).color(muted(ui)));
+            super::widgets::hint_if_fits(ui, RichText::new(note).size(TEXT_CAPTION).color(muted(ui)));
         });
     }
 }

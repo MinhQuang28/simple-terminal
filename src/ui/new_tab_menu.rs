@@ -72,7 +72,9 @@ fn row(ui: &mut Ui, program: &Program, label: &str, command: &str) -> bool {
             right_aligned(ui, |ui| {
                 ui.add_space(6.0);
                 ui.add(
-                    Label::new(RichText::new(keys).size(TEXT_SECONDARY).color(muted(ui))).selectable(false),
+                    Label::new(RichText::new(keys).size(TEXT_SECONDARY).color(muted(ui)))
+                        .selectable(false)
+                        .truncate(),
                 );
             });
         });
@@ -92,7 +94,7 @@ fn layout_row(ui: &mut Ui, layout: &crate::layout_preset::LayoutPreset) -> bool 
             right_aligned(ui, |ui| {
                 ui.add_space(6.0);
                 let count = RichText::new(format!("{panes} panes")).size(TEXT_SECONDARY).color(muted(ui));
-                ui.add(Label::new(count).selectable(false));
+                ui.add(Label::new(count).selectable(false).truncate());
             });
         });
     });

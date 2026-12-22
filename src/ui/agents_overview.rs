@@ -54,7 +54,10 @@ pub fn show(
                     open = false;
                 }
                 if let Some(limits) = limits.map(limits_text).filter(|t| !t.is_empty()) {
-                    ui.label(RichText::new(limits).size(TEXT_CAPTION).color(muted(ui)));
+                    ui.add(
+                        eframe::egui::Label::new(RichText::new(limits).size(TEXT_CAPTION).color(muted(ui)))
+                            .truncate(),
+                    );
                 }
             });
         });

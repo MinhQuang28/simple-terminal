@@ -1,7 +1,7 @@
 use eframe::egui::containers::menu::MenuButton;
 use eframe::egui::{
-    Align, Align2, Button, Color32, CornerRadius, CursorIcon, FontId, Layout, Rect, Response, RichText,
-    Sense, Stroke, Ui, UiBuilder, vec2,
+    Align, Align2, Button, Color32, CornerRadius, CursorIcon, FontId, Label, Layout, Rect, Response,
+    RichText, Sense, Stroke, Ui, UiBuilder, WidgetText, vec2,
 };
 
 use super::design::{self, RADIUS_ROW, TEXT_BODY, TEXT_MICRO};
@@ -212,6 +212,20 @@ pub fn ago(timestamp: u64, now: u64) -> String {
         60..3_600 => format!("{}m", secs / 60),
         3_600..86_400 => format!("{}h", secs / 3_600),
         _ => format!("{}d", secs / 86_400),
+    }
+}
+
+/// A hint label shown only when it fits the space left in the row whole: a cut-off hint reads
+/// worse than none, and an uncut one would run over its neighbours.
+pub fn hint_if_fits(ui: &mut Ui, text: RichText) {
+    let galley = WidgetText::from(text.clone()).into_galley(
+        ui,
+        Some(eframe::egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        eframe::egui::TextStyle::Body,
+    );
+    if galley.size().x <= ui.available_width() {
+        ui.add(Label::new(text).selectable(false));
     }
 }
 

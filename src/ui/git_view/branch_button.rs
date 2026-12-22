@@ -149,7 +149,7 @@ pub(super) fn show(
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let hint = RichText::new("Right-click a branch for more").size(TEXT_CAPTION);
-                    ui.label(hint.color(colors::secondary(ui)));
+                    crate::ui::widgets::hint_if_fits(ui, hint.color(colors::secondary(ui)));
                 });
             });
         });
