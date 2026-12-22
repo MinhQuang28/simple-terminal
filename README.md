@@ -27,19 +27,19 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
   in the active pane's folder.
 - **New-tab button** — its icon shows what a click opens; the chevron beside it lists Claude Code,
   Codex, Antigravity, OpenCode, Hermes, a terminal, your presets and layouts. Settings → General sets
-  what the button and ⌘T open.
+  what the button and ⌘T open; a switch in Settings → Agents leaves an agent out of the list.
 - **Launch presets** (Settings → Presets & layouts) — commands such as `npm run dev` or `codex` in each repo's
   new-tab menu, run in a terminal or as an agent with status. A terminal preset's command runs
   again when the pane is restored or restarted.
 - **Saved layouts** — "Save layout…" in a tab's menu keeps its splits and what each pane runs
   (e.g. dev server | agent / shell); open it again from any repo's **+** menu or the palette, or
   pick it under the repo's "When opened, start" so the repo starts with it. Listed with a thumbnail
-  in Settings → Agents.
+  in Settings → Presets & layouts.
 - **Dev server links** — when a terminal prints a `localhost` URL and the port is listening, its
   tab shows a `:PORT` chip that opens it in the browser.
 - **Search all terminals** (⌥⌘F) — one query over every pane's output, matches grouped by pane;
   Enter jumps to the line.
-- **Rebindable keys** (Settings → Keyboard) — click a command's keys and press the new ones, remove
+- **Rebindable keys** (Settings → Keyboard shortcuts) — click a command's keys and press the new ones, remove
   them or go back to the default; changes apply at once, and menus and the palette show the keys you
   bound. They are kept in `keys.json` in the data folder, which you can also edit by hand (read at
   startup), e.g. `{"tab.new": "ctrl+t", "tab.reopen": null}`; command names and defaults are in
@@ -285,7 +285,7 @@ UI pass took. Run the same workload against each build, with the window visible.
 | ⌥⌘F      | Search all terminals         | ⇧⌘A      | Agents overview            |
 | ⇧⌘I      | Notifications                |          |                            |
 
-In the Code view (rebindable under Editor in Settings → Keyboard):
+In the Code view (rebindable under Editor in Settings → Keyboard shortcuts):
 
 | Shortcut     | Action                                  | Shortcut     | Action                             |
 | ------------ | --------------------------------------- | ------------ | ---------------------------------- |
@@ -302,13 +302,14 @@ Go to definition has no language server: it finds lines that declare the name (`
 a separate interface font and size, line height), notifications (on/off, sound, and whether
 macOS allows them), terminal
 behaviour (shell, cursor, scrollback, Option as Meta, copy on select), the editor (word wrap, an
-external editor for ⌘-clicked paths) and the agent (the command
-that starts new Claude sessions, whether API key variables are hidden from it so it uses your
-subscription, and its renderer: **Classic**, the default, where Claude writes into the pane's
+external editor for ⌘-clicked paths) and the agents: which one is the default, and for each the
+commands that start and restore its sessions. Claude also has its account (whether API key variables are hidden from it so it uses your
+subscription) and its renderer (**Classic**, the default, where Claude writes into the pane's
 scrollback so it scrolls smoothly, is searchable, and stays after Claude exits, or **Fullscreen**,
 where Claude scrolls its own transcript a line at a time). With the Classic renderer, **Prompt at
 the bottom** (on by default) draws the pane's content against its bottom edge, so Claude's prompt
-box stays put while the conversation above it grows.
+box stays put while the conversation above it grows. The search box in the left column finds any
+setting by name and scrolls to it.
 
 Per repo, a **setup command** runs in each new worktree, and a `.worktreeinclude` file at the repo
 root picks gitignored files to copy into new worktrees, in `.gitignore` syntax (`.env*`,

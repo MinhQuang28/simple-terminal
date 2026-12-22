@@ -9,6 +9,8 @@ use eframe::egui::{
 
 const STEPPER_SIZE: f32 = 26.0;
 const NUMBER_FIELD_WIDTH: f32 = 72.0;
+/// Around a text box's text, which makes it as tall as the buttons beside it.
+const FIELD_MARGIN: Margin = Margin::symmetric(10, 6);
 
 /// A numeric input box with −/+ steppers; click the value to type, or drag it.
 pub fn number_field<T: Numeric>(
@@ -37,6 +39,7 @@ pub fn number_field<T: Numeric>(
         // The steppers and the value take exactly the sizes above, whatever padding the app's
         // style gives buttons; anything wider would spill past the row and widen the card.
         ui.spacing_mut().button_padding = vec2(0.0, 0.0);
+        ui.spacing_mut().interact_size.y = STEPPER_SIZE - 2.0;
         ui.spacing_mut().item_spacing.x = gap;
         steady_hover(ui);
         if stepper(ui, "−") {
@@ -96,7 +99,7 @@ pub(super) fn steady_hover(ui: &mut Ui) {
 pub fn text_field(ui: &mut Ui, text: &mut String, hint: &str, width: f32, code: bool) -> Response {
     ui.scope(|ui| {
         picker_visuals(ui);
-        let field = TextEdit::singleline(text).hint_text(hint).desired_width(width);
+        let field = TextEdit::singleline(text).hint_text(hint).desired_width(width).margin(FIELD_MARGIN);
         ui.add(if code { field.code_editor() } else { field })
     })
     .inner

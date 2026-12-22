@@ -29,12 +29,6 @@ pub fn known_agent(command: &str) -> Option<&'static KnownAgent> {
     AGENTS.iter().find(|agent| agent.program == program)
 }
 
-/// How to pick up the last session of a pane that was started with `command`, when that is an
-/// agent's program alone: flags of the user's own have no known way back.
-pub fn resume_command(command: &str) -> Option<&'static str> {
-    AGENTS.iter().find(|agent| agent.program == command.trim())?.resume
-}
-
 fn first_word(command: &str) -> &str {
     command.split_whitespace().next().unwrap_or_default()
 }
@@ -52,16 +46,21 @@ pub enum NewTab {
 impl NewTab {
     /// Everything on offer: the agents, then a terminal.
     pub fn all(settings: &Settings) -> Vec<Self> {
+        let offered = |what: &Self| !matches!(what, Self::Agent(agent) if !settings.offers(agent));
+        Self::agents(settings).into_iter().filter(offered).chain([Self::Terminal]).collect()
+    }
+
+    /// Every agent, those left out of the menu too.
+    pub fn agents(settings: &Settings) -> Vec<Self> {
         let default = known_agent(&settings.agent_command);
         // A command of the user's own isn't among the known agents, so it gets an entry itself.
         let own = default.is_none().then_some(Self::DefaultAgent);
         let agents = AGENTS.iter().map(|agent| Self::of(agent, settings));
-        own.into_iter().chain(agents).chain([Self::Terminal]).collect()
+        own.into_iter().chain(agents).collect()
     }
 
-    fn of(agent: &'static KnownAgent, settings: &Settings) -> Self {
-        let default = known_agent(&settings.agent_command) == Some(agent);
-        if default { Self::DefaultAgent } else { Self::Agent(agent) }
+    pub fn of(agent: &'static KnownAgent, settings: &Settings) -> Self {
+        if settings.is_default_agent(agent) { Self::DefaultAgent } else { Self::Agent(agent) }
     }
 
     /// What the "+" button and the new-tab key open.
@@ -70,6 +69,7 @@ impl NewTab {
             return Self::Terminal;
         }
         let agent = settings.new_tab_agent.as_deref().and_then(known_agent);
+        let agent = agent.filter(|agent| settings.offers(agent));
         agent.map_or(Self::DefaultAgent, |agent| Self::of(agent, settings))
     }
 
@@ -145,10 +145,19 @@ mod tests {
     }
 
     #[test]
-    fn only_a_bare_agent_command_resumes() {
-        assert_eq!(resume_command("codex"), Some("codex resume --last || codex"));
-        assert_eq!(resume_command("codex --yolo"), None);
-        assert_eq!(resume_command("hermes"), None);
+    fn a_hidden_agent_is_neither_offered_nor_opened() {
+        let mut settings = Settings::default();
+        let codex = known_agent("codex").unwrap();
+        NewTab::Agent(codex).choose(&mut settings);
+        settings.offer(codex, false);
+        assert!(!NewTab::all(&settings).contains(&NewTab::Agent(codex)));
+        assert!(NewTab::agents(&settings).contains(&NewTab::Agent(codex)));
+        assert_eq!(NewTab::chosen(&settings), NewTab::DefaultAgent);
+    }
+
+    #[test]
+    fn an_agent_is_known_by_its_program() {
         assert_eq!(known_agent("/opt/bin/agy -c").map(|a| a.name), Some("Antigravity"));
+        assert_eq!(known_agent("my-agent"), None);
     }
 }

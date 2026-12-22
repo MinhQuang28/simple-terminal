@@ -8,7 +8,6 @@ use crate::model::{PaneKind, RepoLayout, Settings};
 use crate::new_tab::NewTab;
 
 const PICKER_WIDTH: f32 = 160.0;
-const PANE_KINDS: [(PaneKind, &str); 2] = [(PaneKind::Shell, "Terminal"), (PaneKind::Agent, "Claude Code")];
 
 pub fn show(ui: &mut Ui, settings: &mut Settings) {
     section_label(ui, "Opening");
@@ -29,7 +28,9 @@ pub fn show(ui: &mut Ui, settings: &mut Settings) {
             );
         });
         card.row("Repository", "What starts in one with nothing running.", |ui| {
-            segmented(ui, &mut settings.repo_opens, &PANE_KINDS);
+            let agent = NewTab::DefaultAgent.label(settings);
+            let options = [(PaneKind::Shell, "Terminal"), (PaneKind::Agent, agent.as_str())];
+            segmented(ui, &mut settings.repo_opens, &options);
         });
     });
 

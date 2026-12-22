@@ -3,10 +3,9 @@
 
 use eframe::egui::{RichText, Ui};
 
-use super::controls::{card, section_label};
+use super::controls::{action, card, section_label};
 use super::fields::text_field;
 use crate::model::{LaunchPreset, Settings};
-use crate::ui::dialog_kit::{Tone, button};
 use crate::ui::widgets::{glyph_button, muted};
 
 const NAME_WIDTH: f32 = 130.0;
@@ -40,7 +39,7 @@ pub fn show(ui: &mut Ui, settings: &mut Settings) {
             if let Some(i) = remove {
                 settings.presets.remove(i);
             }
-            if button(ui, "Add preset", Tone::Secondary).clicked() {
+            if action(ui, "Add preset").clicked() {
                 settings.presets.push(LaunchPreset::default());
             }
         });

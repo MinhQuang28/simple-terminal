@@ -90,7 +90,7 @@ fn number_fields_keep_to_their_row_whatever_the_button_padding() {
         assert!(widths.iter().all(|w| (w - widths[0]).abs() < 0.5), "card widths differ: {widths:?}");
         for (group, card) in groups.iter().zip(&cards) {
             assert!(
-                group.right() <= card.right() - 19.0,
+                group.right() <= card.right() - f32::from(super::CARD_PADDING_X) + 0.5,
                 "stepper spilled into the card padding: {group:?} in {card:?}"
             );
             assert!(group.height() <= 27.0, "control band grew: {group:?}");

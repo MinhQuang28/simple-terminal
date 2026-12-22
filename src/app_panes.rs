@@ -108,7 +108,7 @@ impl RepodeckApp {
     pub(crate) fn open_agent(&mut self, repo: Uuid, agent: &KnownAgent) {
         let kind = if agent.resume.is_some() { PaneKind::Agent } else { PaneKind::Shell };
         if let Some(pane) = self.new_tab(repo, kind, None) {
-            self.set_pane_command(pane, agent.program.into());
+            self.set_pane_command(pane, self.state.settings.commands(agent).start);
         }
     }
 

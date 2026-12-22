@@ -1,9 +1,11 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::agent_commands::AgentCommands;
 use crate::font_install;
 use crate::library::Prompt;
 use crate::pane_layout::PaneLayout;
@@ -91,6 +93,10 @@ pub struct Settings {
     pub agent_command: String,
     /// Run instead of `agent_command` when an agent pane is restored after restart.
     pub agent_resume_command: String,
+    /// The other agents' commands by program, where the user changed them (`agent_commands`).
+    pub agent_commands: BTreeMap<String, AgentCommands>,
+    /// Agents left out of the new-tab menu, by program.
+    pub hidden_agents: Vec<String>,
     pub agent_renderer: AgentRenderer,
     /// Hide `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` from Claude so it signs in with the
     /// user's subscription instead of billing an API key per token. They stay where
@@ -146,6 +152,8 @@ impl Default for Settings {
             shell: String::new(),
             agent_command: "claude".into(),
             agent_resume_command: "claude --continue || claude".into(),
+            agent_commands: BTreeMap::new(),
+            hidden_agents: Vec::new(),
             agent_renderer: AgentRenderer::default(),
             agent_hide_api_keys: true,
             agent_prompt_at_bottom: true,

@@ -1,10 +1,9 @@
 use eframe::egui::{Align2, CornerRadius, FontId, Response, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
-use super::controls::{card, section_label};
+use super::controls::{action, card, section_label};
 use crate::model::Settings;
 use crate::theme::{Hex, Theme, presets};
 use crate::ui::design::TEXT_SECONDARY;
-use crate::ui::dialog_kit::{Tone, button};
 
 const CARDS_PER_ROW: f32 = 4.0;
 const CARD_GAP: f32 = 12.0;
@@ -65,7 +64,7 @@ pub fn show(ui: &mut Ui, settings: &mut Settings) {
     card(ui, |card| {
         let description = "Theme, fonts, spacing and cursor go back to their defaults. Nothing else changes.";
         card.row("Reset the look", description, |ui| {
-            if button(ui, "Reset", Tone::Secondary).clicked() {
+            if action(ui, "Reset").clicked() {
                 reset_look(settings);
             }
         });

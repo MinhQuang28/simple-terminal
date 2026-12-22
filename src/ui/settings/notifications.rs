@@ -1,6 +1,6 @@
 use eframe::egui::{RichText, Ui};
 
-use super::controls::{card, section_label};
+use super::controls::{action, card, section_label};
 use crate::attention;
 use crate::model::Settings;
 use crate::notification_permission::{self, NotificationPermission, Permission};
@@ -23,7 +23,7 @@ pub fn show(ui: &mut Ui, settings: &mut Settings, permission: &NotificationPermi
             &mut settings.notification_sound,
         );
         card.row("Test", "Posts a notification now, with the settings above.", |ui| {
-            if button(ui, "Send test notification", Tone::Secondary).clicked() {
+            if action(ui, "Send test notification").clicked() {
                 attention::notify("Repodeck", "Notifications are working.", settings.notification_sound, None);
             }
         });
@@ -41,7 +41,7 @@ pub fn show(ui: &mut Ui, settings: &mut Settings, permission: &NotificationPermi
                     ui.label(RichText::new("Checking…").color(muted(ui)));
                 }
                 Some(Permission::Allowed) => {
-                    if button(ui, "System Settings…", Tone::Secondary).clicked() {
+                    if action(ui, "System Settings…").clicked() {
                         notification_permission::open_system_settings();
                     }
                     ui.label(RichText::new("● Allowed").color(design::success(ui)));

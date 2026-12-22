@@ -1,17 +1,18 @@
 //! The Keyboard page: every command with its keys. + records another key for a command, × on a
 //! key removes it; changes apply at once and are written to `keys.json`.
 
-use eframe::egui::{Context, Event, Id, Key, KeyboardShortcut, TextEdit, Ui};
+use eframe::egui::{Context, Event, Id, Key, KeyboardShortcut, RichText, TextEdit, Ui};
 
 use super::controls::{card, section_label};
+use super::index;
 use super::keyboard_row::{self, RowEvent};
 use crate::keymap::{DEFAULTS, Keymap};
 use crate::keymap_edit::{recordable, reserved};
 use crate::keymap_hint;
 use crate::keymap_labels::{GROUPS, group, label};
-use crate::ui::design::TEXT_SECONDARY;
+use crate::ui::design::{TEXT_SECONDARY, space};
 use crate::ui::toast;
-use crate::ui::widgets::text_button;
+use crate::ui::widgets::{muted, text_button};
 
 #[derive(Debug, PartialEq)]
 pub enum Change {
@@ -77,6 +78,9 @@ fn page(ui: &mut Ui, keymap: &Keymap) -> Option<(&'static str, Change)> {
     ui.add_space(22.0);
     let filter_id = Id::unique("settings-keyboard-filter");
     let mut filter: String = ctx.data(|d| d.get_temp(filter_id)).unwrap_or_default();
+    if index::wanted(&ctx).is_some() {
+        filter.clear();
+    }
     ui.horizontal(|ui| {
         ui.scope(|ui| {
             super::fields::picker_visuals(ui);
@@ -91,7 +95,11 @@ fn page(ui: &mut Ui, keymap: &Keymap) -> Option<(&'static str, Change)> {
         }
     });
     ctx.data_mut(|d| d.insert_temp(filter_id, filter.clone()));
-    let needle = filter.trim().to_lowercase();
+    ui.add_space(space::XS);
+    let hint = "+ records another key for a command, × removes one.";
+    ui.label(RichText::new(hint).size(TEXT_SECONDARY).color(muted(ui)));
+    // The settings' search lists every command, whatever is filtered here.
+    let needle = if ui.is_visible() { filter.trim().to_lowercase() } else { String::new() };
     let refused: Option<String> = ctx.data(|d| d.get_temp(refused_id()));
 
     for &name in GROUPS {
