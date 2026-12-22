@@ -142,6 +142,8 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
   existing branch instead. Gitignored files matched by `.worktreeinclude` are copied over, your
   setup command runs in a shell tab beside Claude, and the repo's Claude history is copied so its
   conversations can be resumed there. Remove it (and its merged branch) when done.
+- **Pull from the status bar** — when the remote has commits the folder lacks, a "Pull 8" button
+  beside the branch fetches them.
 - **Pull requests** — see the branch's PR and CI state (via `gh`), open a new PR, or hand a failed
   CI job's log to Claude.
 - **Commit from the Changes panel** — type a message and commit every change in the repo.

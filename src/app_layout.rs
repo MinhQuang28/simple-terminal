@@ -101,9 +101,13 @@ impl RepodeckApp {
             .show_separator_line(false)
             .frame(Frame::new().fill(window_bg).inner_margin(Margin::symmetric(6, 0)))
             .show(ui, |ui| {
-                let switching = self.state.selected_repo.and_then(|id| self.git_views.switching(id));
+                let selected = self.state.selected_repo;
+                let running = chrome::GitRunning {
+                    switching: selected.and_then(|id| self.git_views.switching(id)),
+                    busy: selected.and_then(|id| self.git_views.busy(id)),
+                };
                 let status = status.as_deref();
-                chrome::status_bar(ui, &self.state, status, switching, &agent, &self.pool, actions)
+                chrome::status_bar(ui, &self.state, status, running, &agent, &self.pool, actions)
             });
 
         CentralPanel::default().frame(Frame::new().fill(window_bg)).show(ui, |ui| {

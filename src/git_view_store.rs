@@ -120,6 +120,11 @@ impl GitViewStore {
         self.repos.entry(id).or_default()
     }
 
+    /// What git is doing in the repo right now, e.g. "Pulling…".
+    pub fn busy(&self, id: Uuid) -> Option<&str> {
+        self.repos.get(&id)?.busy.as_deref()
+    }
+
     pub fn switching(&self, id: Uuid) -> Option<&str> {
         self.repos.get(&id)?.switching.as_deref()
     }

@@ -7,18 +7,23 @@ use super::Action;
 use super::branch_menu;
 use super::chat_files_menu;
 use super::context_ring;
-use super::design::{RADIUS_ROW, TEXT_BODY, TEXT_CAPTION, TEXT_SECONDARY, focus_ring};
+use super::design::{RADIUS_ROW, TEXT_BODY, TEXT_CAPTION, TEXT_SECONDARY, focus_ring, space};
+use super::icons::Icon;
 use super::inbox_panel;
 use super::model_menu;
 use super::open_in_menu;
 use super::spinner::loading_spinner;
 use super::usage_panel;
-use super::widgets::{icon_button_frame, muted, right_aligned, text_button, tinted_text_button};
+use super::widgets::{
+    icon_button_frame, icon_text_button, muted, right_aligned, text_button, tinted_text_button,
+};
 use crate::agent_launch::Agent;
 use crate::chat_files::ChatFile;
 use crate::claude_models::ModelOption;
 use crate::claude_status_line::StatusLine;
+use crate::git_plus::ops::GitOp;
 use crate::git_status::GitStatus;
+use crate::git_sync::Sync;
 use crate::inbox::Inbox;
 use crate::model::{AppState, Repo, SidePanel};
 use crate::session_pool::SessionPool;
@@ -155,6 +160,41 @@ fn side_panel_icon(ui: &mut Ui, active: bool) -> Response {
     response
 }
 
+/// Where the branch stands against its remote: a button that pulls the commits this folder lacks,
+/// and how many it has that aren't pushed.
+fn sync_state(
+    ui: &mut Ui,
+    repo: &Repo,
+    status: &GitStatus,
+    busy: Option<&str>,
+    actions: &mut Vec<Action>,
+) {
+    if let Some(busy) = busy {
+        ui.add_space(space::S);
+        loading_spinner(ui, 12.0);
+        ui.add_space(space::XS);
+        ui.label(RichText::new(busy).color(muted(ui)).size(TEXT_SECONDARY));
+        ui.add_space(space::S);
+        return;
+    }
+    if status.behind > 0 {
+        ui.add_space(space::XS);
+        let commits = if status.behind == 1 { "commit" } else { "commits" };
+        let hint = format!("The remote has {} {commits} this folder doesn't have yet", status.behind);
+        let label = format!("Pull {}", status.behind);
+        if icon_text_button(ui, Icon::Pull, &label, TEXT_SECONDARY).on_hover_text(hint).clicked() {
+            actions.push(Action::Git { repo: repo.id, op: GitOp::Sync(Sync::Pull) });
+        }
+    }
+    if status.ahead > 0 {
+        ui.add_space(space::S);
+        let ahead = RichText::new(format!("↑{}", status.ahead)).color(muted(ui)).size(TEXT_SECONDARY);
+        ui.label(ahead).on_hover_text("Commits not pushed yet");
+        ui.add_space(space::XS);
+    }
+    ui.add_space(space::XS);
+}
+
 /// Circled slash, lit while gitignored files are listed in the files panel.
 fn ignored_icon(ui: &mut Ui, active: bool) -> Response {
     let (rect, response, color) = icon_button_frame(ui, active);
@@ -193,11 +233,20 @@ pub struct AgentInfo<'a> {
     pub switchable: bool,
 }
 
+/// What git is doing in the selected repo.
+#[derive(Clone, Copy)]
+pub struct GitRunning<'a> {
+    /// The branch being switched to.
+    pub switching: Option<&'a str>,
+    /// Another operation, e.g. "Pulling…".
+    pub busy: Option<&'a str>,
+}
+
 pub fn status_bar(
     ui: &mut Ui,
     state: &AppState,
     status: Option<&GitStatus>,
-    switching: Option<&str>,
+    git: GitRunning<'_>,
     agent: &AgentInfo<'_>,
     pool: &SessionPool,
     actions: &mut Vec<Action>,
@@ -214,7 +263,7 @@ pub fn status_bar(
                 let repo = state.selected_repo.and_then(|id| state.repo(id));
                 let (Some(status), Some(repo)) = (status, repo) else { return };
                 ui.add_space(4.0);
-                if let Some(target) = switching {
+                if let Some(target) = git.switching {
                     // The branch asked for, at once; it opens no menu until git is done.
                     loading_spinner(ui, 12.0);
                     ui.add_enabled_ui(false, |ui| text_button(ui, target, TEXT_SECONDARY));
@@ -232,11 +281,7 @@ pub fn status_bar(
                         actions,
                     );
                 }
-                if status.ahead > 0 || status.behind > 0 {
-                    let sync = format!("↑{} ↓{}", status.ahead, status.behind);
-                    ui.label(RichText::new(sync).color(muted(ui)).size(TEXT_SECONDARY));
-                    ui.add_space(4.0);
-                }
+                sync_state(ui, repo, status, git.busy, actions);
                 if status.changed > 0 {
                     let color = state.settings.theme.modified();
                     let changed = format!("● {} changed", status.changed);

@@ -122,6 +122,10 @@ impl RepodeckApp {
                 }
                 if let Some(error) = &outcome.error {
                     log::warn!("{}: {}", error.title, error.detail);
+                    // Its Git view explains it; started from the status bar, that isn't on screen.
+                    if !app.state.repo(repo).is_some_and(|r| r.git_view) {
+                        toast::error(&app.ctx, format!("{}. The Git view has the details.", error.title));
+                    }
                 }
                 if switches {
                     app.git_views.finish_switch(repo, outcome.error.is_none());
