@@ -23,6 +23,7 @@ use alacritty_terminal::grid::Dimensions;
 use super::colors;
 use super::image_paste::Queued;
 use super::image_preview::ImagePreview;
+use super::reply_images::ReplyImages;
 use super::input::paste_bytes;
 use super::osc_notify::{NotifyingPty, Osc};
 use super::program_status::ProgramStatus;
@@ -134,6 +135,8 @@ pub struct TerminalSession {
     pub(super) queued: VecDeque<Queued>,
     /// Thumbnails of images pasted into the prompt being written.
     pub(super) previews: Vec<ImagePreview>,
+    /// The images the agent's last reply mentions.
+    pub(super) reply_images: ReplyImages,
 }
 
 impl TerminalSession {
@@ -296,6 +299,7 @@ impl TerminalSession {
             shell: shell_events,
             queued: VecDeque::new(),
             previews: Vec::new(),
+            reply_images: ReplyImages::default(),
         })
     }
 
@@ -549,7 +553,13 @@ impl TerminalSession {
             if let Some(prompt) = prompt.filter(|_| status == AgentStatus::Done) {
                 self.prompt_title = Some(tab_title::from_prompt(prompt));
             }
+            if status == AgentStatus::Working {
+                self.reply_images.dismiss();
+            }
             self.status_change = Some((status, agent.message().unwrap_or_default().to_owned()));
+        }
+        if let Some(reply) = self.agent.as_mut().and_then(AgentEvents::take_reply) {
+            self.reply_images.replied(reply);
         }
         if let Some(shell) = &mut self.shell {
             let term = &self.term;

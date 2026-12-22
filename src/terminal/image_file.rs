@@ -42,6 +42,20 @@ pub(super) fn load(path: &Path, side: u32) -> Option<ColorImage> {
     app_icon::decode(&png?)
 }
 
+/// The width and height in pixels of the image at `path`. Runs a process, as [`load`] does.
+pub(super) fn dimensions(path: &Path) -> Option<(u32, u32)> {
+    let sips = Command::new("/usr/bin/sips")
+        .args(["-g", "pixelWidth", "-g", "pixelHeight"])
+        .arg(path)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&sips.stdout);
+    let side = |name: &str| text.lines().find_map(|l| l.trim().strip_prefix(name)?.trim().parse().ok());
+    Some((side("pixelWidth:")?, side("pixelHeight:")?))
+}
+
 /// Waits for `child`, killing it when it takes longer than any image should.
 fn finish(mut child: Child) -> Option<()> {
     let deadline = Instant::now() + TIMEOUT;

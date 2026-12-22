@@ -7,7 +7,7 @@ use super::Action;
 use super::claude_icon;
 use super::design::{self, RADIUS_ROW, TEXT_BODY, TEXT_SECONDARY};
 use super::spinner::loading_spinner;
-use super::widgets::{AGENT, ago, icon_button_frame, muted};
+use super::widgets::{AGENT, ago, human_size, icon_button_frame, muted};
 use crate::claude_history::{ClaudeHistory, Session};
 use crate::model::{Repo, now_secs};
 use crate::session_pool::SessionPool;
@@ -135,14 +135,6 @@ fn activity_dots(ui: &mut Ui, size: u64) {
         ui.painter().circle_filled(center, 1.5, color);
     }
     response.on_hover_text(format!("{} transcript", human_size(size)));
-}
-
-fn human_size(bytes: u64) -> String {
-    match bytes {
-        0..1_024 => format!("{bytes} B"),
-        1_024..1_048_576 => format!("{:.0} KB", bytes as f64 / 1_024.0),
-        _ => format!("{:.1} MB", bytes as f64 / 1_048_576.0),
-    }
 }
 
 fn clock_button(ui: &mut Ui) -> Response {

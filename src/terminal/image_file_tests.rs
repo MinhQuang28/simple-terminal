@@ -37,6 +37,7 @@ fn loads_a_thumbnail_of_an_image_file() {
     let image = ColorImage::filled([800, 400], Color32::from_rgb(200, 30, 30));
     let path = clipboard_image::save_png(&image).unwrap();
     let thumb = load(&path, 200);
+    assert_eq!(dimensions(&path), Some((800, 400)));
     fs::remove_file(path).unwrap();
     assert_eq!(thumb.unwrap().size, [200, 100]);
     assert!(load(Path::new("/nonexistent.png"), 200).is_none());

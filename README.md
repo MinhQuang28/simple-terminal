@@ -57,6 +57,9 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
   other editor command can be set in Settings → Editor). Gitignored files are hidden; the ⊘
   button in the top bar lists them too, muted.
 - **Paste images** straight into a pane; they are saved to a temp file whose path is typed for you, with a thumbnail above the prompt until you send it (click to open). Files copied in Finder or dropped on a pane paste their full path, images among them with a thumbnail too.
+- **Images in a reply** — when an agent finishes and names image files (a screenshot of the UI it
+  changed, say), they show in a strip above the prompt: hover one to see it large with its size, click
+  to open it, × to hide them. Your next prompt clears the strip.
 - **Finder integration** — drop folders on the sidebar, or use Finder's Services menu
   ("New Repodeck Terminal at Folder").
 - 21 built-in themes (Repodeck Dark, Warp Dark, Warp Black, Slate Bright, One Dark, Dracula, Catppuccin, Tokyo Night, Nord,

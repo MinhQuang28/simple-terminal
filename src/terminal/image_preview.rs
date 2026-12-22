@@ -103,9 +103,16 @@ pub(super) fn fit(image: &ColorImage, max: Vec2) -> ColorImage {
     ColorImage::new([w, h], pixels)
 }
 
-/// Draws `session`'s previews at the right of `rect`, above the prompt. A click opens the image;
-/// its × hides the preview only, the image stays in the prompt.
-pub(super) fn overlay(ui: &mut Ui, session: &mut TerminalSession, rect: Rect, grid: Grid, pane: &Response) {
+/// Draws `session`'s previews at the right of `rect`, above `prompt` (its top and bottom). A click
+/// opens the image; its × hides the preview only, the image stays in the prompt. Returns the image
+/// under the pointer and where its large view goes beside, and moves `prompt`'s top above itself.
+pub(super) fn overlay(
+    ui: &mut Ui,
+    session: &mut TerminalSession,
+    rect: Rect,
+    prompt: &mut (f32, f32),
+    pane: &Response,
+) -> Option<(PathBuf, Rect)> {
     session.previews.retain_mut(ImagePreview::update);
     let first = session.previews.iter().filter(|p| p.shown.is_some()).count().saturating_sub(MAX_SHOWN);
     let scale = ui.pixels_per_point();
@@ -120,20 +127,22 @@ pub(super) fn overlay(ui: &mut Ui, session: &mut TerminalSession, rect: Rect, gr
         })
         .collect();
     if tiles.is_empty() {
-        return;
+        return None;
     }
     let tile_size = |image: Vec2| image.max(Vec2::splat(MIN_TILE));
     let inner = tiles.iter().fold(vec2(-space::S, 0.0), |sum, (_, _, image)| {
         let tile = tile_size(*image);
         vec2(sum.x + tile.x + space::S, sum.y.max(tile.y))
     });
-    let card = place(rect, prompt_rows(&session.frame, grid), inner + Vec2::splat(2.0 * space::S));
+    let card = place(rect, *prompt, inner + Vec2::splat(2.0 * space::S));
+    *prompt = (prompt.0.min(card.top()), prompt.1.max(card.bottom()));
     // The card goes with its last tile rather than blinking out from behind it.
     let card_presence = tiles.iter().map(|(p, ..)| p.presence()).fold(0.0, f32::max);
     if tiles.iter().any(|(p, ..)| p.leaving.is_some() || p.presence() < 1.0) {
         ui.ctx().request_repaint();
     }
 
+    let mut hovered = None;
     ui.scope_builder(UiBuilder::new().max_rect(card), |ui| {
         ui.set_clip_rect(rect.intersect(ui.clip_rect()));
         ui.multiply_opacity(card_presence);
@@ -145,14 +154,20 @@ pub(super) fn overlay(ui: &mut Ui, session: &mut TerminalSession, rect: Rect, gr
             let tile = Rect::from_min_size(pos2(left, card.top() + space::S), tile_size(*image));
             left = tile.right() + space::S;
             let image = Rect::from_center_size(tile.center(), *image);
-            if show_tile(ui, pane.id.with(preview.id), preview, texture, image, tile) {
+            let (clicked, over) = show_tile(ui, pane.id.with(preview.id), preview, texture, image, tile);
+            if clicked {
                 pane.request_focus();
+            }
+            if let Some(path) = preview.path.clone().filter(|_| over) {
+                hovered = Some((path, card.with_min_x(tile.left()).with_max_x(tile.right())));
             }
         }
     });
+    hovered
 }
 
-/// One thumbnail with its close button. Returns whether it was clicked.
+/// One thumbnail with its close button. Returns whether it was clicked, and whether the pointer is
+/// on the image.
 fn show_tile(
     ui: &mut Ui,
     id: Id,
@@ -160,9 +175,9 @@ fn show_tile(
     texture: &TextureHandle,
     image: Rect,
     tile: Rect,
-) -> bool {
+) -> (bool, bool) {
     let radius = CornerRadius::same(RADIUS_ROW);
-    let mut open = ui.interact(tile, id, Sense::click());
+    let open = ui.interact(tile, id, Sense::click());
     let close_rect = Rect::from_min_size(
         pos2(tile.right() - CLOSE_SIZE - space::XS, tile.top() + space::XS),
         Vec2::splat(CLOSE_SIZE),
@@ -185,18 +200,15 @@ fn show_tile(
     }
     if close.clicked() {
         preview.dismiss();
-        return true;
+        return (true, false);
     }
-    if let Some(path) = &preview.path {
-        open = open.on_hover_text("Open image");
-        if open.clicked() {
-            open_image(path);
-        }
+    if let Some(path) = preview.path.as_ref().filter(|_| open.clicked()) {
+        open_image(path);
     }
-    open.clicked()
+    (open.clicked(), open.hovered())
 }
 
-fn open_image(path: &Path) {
+pub(super) fn open_image(path: &Path) {
     if let Err(err) = Command::new("open").arg(path).spawn() {
         log::error!("Failed to open {}: {err}", path.display());
     }
@@ -204,7 +216,7 @@ fn open_image(path: &Path) {
 
 /// Top and bottom of what the previews must leave readable: an agent's prompt box down to the
 /// cursor, or the cursor's row in any other program.
-fn prompt_rows(frame: &Frame, grid: Grid) -> (f32, f32) {
+pub(super) fn prompt_rows(frame: &Frame, grid: Grid) -> (f32, f32) {
     let cursor = frame.cursor.row;
     let is_rule = |c: &&Cell| c.col == 0 && c.c == '─' && c.row < cursor;
     let rule = frame.cells.iter().filter(is_rule).map(|c| c.row).max();
@@ -214,7 +226,7 @@ fn prompt_rows(frame: &Frame, grid: Grid) -> (f32, f32) {
 
 /// Where a card of `size` goes in `pane`: right-aligned above the prompt, or below it when the
 /// prompt is too near the top.
-fn place(pane: Rect, (top, bottom): (f32, f32), size: Vec2) -> Rect {
+pub(super) fn place(pane: Rect, (top, bottom): (f32, f32), size: Vec2) -> Rect {
     let above = top - space::S - size.y;
     let y = if above >= pane.top() + space::S { above } else { bottom + space::S };
     let y = y.min(pane.bottom() - space::S - size.y).max(pane.top());

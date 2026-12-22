@@ -80,6 +80,15 @@ pub fn tinted_text_button(ui: &mut Ui, text: &str, size: f32, idle: Color32, lit
     response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
+/// A file's size as people read it.
+pub fn human_size(bytes: u64) -> String {
+    match bytes {
+        0..1_024 => format!("{bytes} B"),
+        1_024..1_048_576 => format!("{:.0} KB", bytes as f64 / 1_024.0),
+        _ => format!("{:.1} MB", bytes as f64 / 1_048_576.0),
+    }
+}
+
 /// Small rounded label, e.g. an agent state or "merged".
 pub fn tag(ui: &mut Ui, text: &str, color: Color32) -> Response {
     let galley = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(TEXT_MICRO), color);

@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -81,6 +81,13 @@ pub fn hooks_settings(cwd: &Path, hide_api_keys: bool) -> String {
     settings.to_string()
 }
 
+/// What an agent said when it finished a turn.
+pub struct Reply {
+    pub text: String,
+    /// The folder it was working in, if its hook says.
+    pub cwd: Option<PathBuf>,
+}
+
 /// Tracks what the agent in a pane is doing from the events its hooks append.
 pub struct AgentEvents {
     log: EventLog,
@@ -95,6 +102,8 @@ pub struct AgentEvents {
     overlapped: bool,
     /// What the agent said with its latest status: its last reply, a notification, or an error.
     message: Option<String>,
+    /// The whole of its last reply, until taken.
+    reply: Option<Reply>,
     /// The first line of the prompt the current turn answers.
     prompt: Option<String>,
     /// The agent reported its session over and hasn't started another since.
@@ -125,6 +134,7 @@ impl AgentEvents {
             ticket: None,
             overlapped: false,
             message: None,
+            reply: None,
             prompt: None,
             ended: false,
             kind: None,
@@ -204,6 +214,11 @@ impl AgentEvents {
         self.message.as_deref()
     }
 
+    /// The reply the agent finished with since this was last asked.
+    pub fn take_reply(&mut self) -> Option<Reply> {
+        self.reply.take()
+    }
+
     /// The prompt that started the current turn, once a hook has reported it.
     pub fn prompt(&self) -> Option<&str> {
         self.prompt.as_deref()
@@ -260,6 +275,7 @@ impl AgentEvents {
             }
             self.status = status;
             self.message = message_from_event(&event);
+            self.reply = reply_from_event(&event);
         }
         // Any hook but the last one means an agent is alive in the pane again.
         if event["hook_event_name"].is_string() {
@@ -348,6 +364,11 @@ fn message_from_event(event: &Value) -> Option<String> {
         _ => return None,
     };
     first_line(event[key].as_str()?)
+}
+
+fn reply_from_event(event: &Value) -> Option<Reply> {
+    let text = event["last_assistant_message"].as_str().filter(|_| event["hook_event_name"] == "Stop")?;
+    Some(Reply { text: text.into(), cwd: event["cwd"].as_str().map(PathBuf::from) })
 }
 
 /// The first non-blank line of `text`, trimmed to fit a notice.
@@ -454,6 +475,17 @@ mod tests {
         assert_eq!(message(r#"{"hook_event_name":"UserPromptSubmit","prompt":"hi"}"#), None);
         let long = format!(r#"{{"hook_event_name":"Stop","last_assistant_message":"{}"}}"#, "x".repeat(500));
         assert_eq!(message(&long).unwrap().chars().count(), MESSAGE_CHARS);
+    }
+
+    #[test]
+    fn hands_over_a_finished_reply_whole_and_once() {
+        let mut agent = AgentEvents::create(Uuid::new_v4()).unwrap();
+        agent.apply(r#"{"hook_event_name":"Stop","cwd":"/r","last_assistant_message":"Done.\nSee a.png"}"#);
+        let reply = agent.take_reply().unwrap();
+        assert_eq!((reply.text.as_str(), reply.cwd.as_deref()), ("Done.\nSee a.png", Some(Path::new("/r"))));
+        assert!(agent.take_reply().is_none());
+        agent.apply(r#"{"hook_event_name":"UserPromptSubmit","prompt":"more"}"#);
+        assert!(agent.take_reply().is_none());
     }
 
     #[test]

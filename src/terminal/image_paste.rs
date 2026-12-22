@@ -91,6 +91,7 @@ impl TerminalSession {
         // Enter sends the prompt and ⌃C clears it; either way its images are no longer in it.
         if matches!(bytes.as_slice(), b"\r" | b"\x03") {
             self.previews.iter_mut().for_each(ImagePreview::dismiss);
+            self.reply_images.dismiss();
         }
         if self.queued.is_empty() {
             self.write(bytes);

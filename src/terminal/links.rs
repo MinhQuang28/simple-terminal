@@ -149,12 +149,17 @@ pub fn parse(token: &str, cwd: &Path, is_pane: IsPane) -> Option<Link> {
         return Some(Link::Pane(id));
     }
     let (path, line, col) = split_position(token);
-    let expanded = match path.strip_prefix("~/") {
-        Some(rest) => std::env::var_os("HOME").map(|h| PathBuf::from(h).join(rest))?,
-        None => PathBuf::from(path),
-    };
-    let path = if expanded.is_absolute() { expanded } else { cwd.join(expanded) };
+    let path = expand(path, cwd)?;
     path.is_file().then_some(Link::File { path, line, col })
+}
+
+/// `path` as written in text made absolute: `~/` is the home folder, a relative one is in `cwd`.
+pub(super) fn expand(path: &str, cwd: &Path) -> Option<PathBuf> {
+    // Joining an absolute path replaces the folder.
+    match path.strip_prefix("~/") {
+        Some(rest) => Some(PathBuf::from(std::env::var_os("HOME")?).join(rest)),
+        None => Some(cwd.join(path)),
+    }
 }
 
 /// Splits `src/a.rs:12:3` into the path and its optional line and column.

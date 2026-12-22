@@ -11,6 +11,7 @@ use super::drag_scroll::DragScroll;
 use super::find::{self, FindState};
 use super::image_hover::{self, HoverImage};
 use super::image_preview;
+use super::reply_strip;
 use super::input::{key_to_bytes, paste_bytes};
 use super::links::{IsPane, Link};
 use super::mouse::{self, MouseReportState};
@@ -189,9 +190,12 @@ pub fn show(
     exit_badge(ui, session, rect, style);
     starting_indicator(ui, session, rect);
     let hovered = hover_link(ui, &response, session, &mut state.link, grid, (cols, rows), cwd, is_pane);
-    image_hover::show(ui, &mut state.hover_image, hovered.as_ref(), rect, grid);
+    let linked = hovered.as_ref().and_then(|span| image_hover::target(span, grid));
     let open_file = hovered.filter(|_| response.clicked()).and_then(|span| follow_link(span.link));
-    image_preview::overlay(ui, session, rect, grid, &response);
+    let mut prompt = image_preview::prompt_rows(&session.frame, grid);
+    let pasted = image_preview::overlay(ui, session, rect, &mut prompt, &response);
+    let replied = reply_strip::overlay(ui, &mut session.reply_images, rect, prompt, cwd, &response);
+    image_hover::show(ui, &mut state.hover_image, replied.or(pasted).or(linked), rect);
     if state.find.open {
         find::overlay(ui, session, &mut state.find, rect, grid, &response, style);
     }
