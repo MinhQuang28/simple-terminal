@@ -18,6 +18,7 @@ use crate::git_view_merge::MergeDialog;
 use crate::model::Repo;
 use crate::ui::Action;
 use crate::ui::design::{MENU_PADDING, TEXT_BODY, TEXT_CAPTION, TEXT_SECONDARY, surface_frame};
+use crate::ui::spinner::loading_spinner_at;
 
 const POPUP_WIDTH: f32 = 340.0;
 const LIST_HEIGHT: f32 = 340.0;
@@ -31,7 +32,7 @@ pub(super) fn show(
     merge: &mut Option<MergeDialog>,
     actions: &mut Vec<Action>,
 ) {
-    let response = button(ui, branch);
+    let response = button(ui, branch, false);
     let popup_id = Popup::default_response_id(&response);
     let (cache, filter_id) = (popup_id.with("branches"), popup_id.with("filter"));
     // Read afresh each time it opens.
@@ -179,27 +180,39 @@ fn branch_menu(
     }
 }
 
+/// The button while git switches to `target`: its name already, dimmed, with a spinner for the
+/// icon, and no menu to open.
+pub(super) fn pending(ui: &mut Ui, target: &str) {
+    button(ui, target, true).on_hover_text(format!("Switching to {target}…"));
+}
+
 /// The capsule: branch icon and the name, larger and bolder than the other toolbar labels.
-fn button(ui: &mut Ui, branch: &str) -> Response {
+fn button(ui: &mut Ui, branch: &str, pending: bool) -> Response {
     let font = FontId::proportional(TEXT_BODY + 1.0);
-    let ink = ui.visuals().strong_text_color();
+    let ink = if pending { colors::secondary(ui) } else { ui.visuals().strong_text_color() };
     let text = ui.painter().layout_no_wrap(branch.to_string(), font, ink);
     // Icon, name, then a chevron that says it opens a menu.
     let width = 14.0 + 18.0 + 8.0 + text.size().x + 8.0 + 12.0 + 12.0;
-    let (rect, response) = ui.allocate_exact_size(vec2(width, HEIGHT), Sense::click());
+    let sense = if pending { Sense::hover() } else { Sense::click() };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, HEIGHT), sense);
     capsule(ui, rect);
-    if response.hovered() || Popup::is_id_open(ui.ctx(), Popup::default_response_id(&response)) {
+    let open = Popup::is_id_open(ui.ctx(), Popup::default_response_id(&response));
+    if !pending && (response.hovered() || open) {
         ui.painter().rect_filled(rect.shrink(2.0), ((HEIGHT - 4.0) / 2.0) as u8, colors::bar_hover(ui));
     }
     let chevron = Rect::from_center_size(rect.right_center() - vec2(12.0 + 6.0, 0.0), vec2(12.0, 12.0));
     icons::paint(ui, chevron, Icon::ChevronDown, colors::secondary(ui));
     let icon = Rect::from_center_size(rect.left_center() + vec2(14.0 + 9.0, 0.0), vec2(18.0, 18.0));
-    icons::paint(ui, icon, Icon::Branch, ink);
+    if pending {
+        loading_spinner_at(ui, icon.shrink(2.0));
+    } else {
+        icons::paint(ui, icon, Icon::Branch, ink);
+    }
     // Drawn twice a hair apart: egui has no semibold weight.
     let at = rect.left_center() + vec2(40.0, -text.size().y / 2.0);
     ui.painter().galley(at, text.clone(), ink);
     ui.painter().galley(at + vec2(0.4, 0.0), text, ink);
-    response.on_hover_cursor(eframe::egui::CursorIcon::PointingHand)
+    if pending { response } else { response.on_hover_cursor(eframe::egui::CursorIcon::PointingHand) }
 }
 
 fn header(ui: &mut Ui, title: &str) {

@@ -58,6 +58,8 @@ pub struct RepoGit {
     pub confirm_discard: Option<Vec<ChangedFile>>,
     /// The running operation's label; buttons wait while it is set.
     pub busy: Option<String>,
+    /// The branch being switched to, shown as the current one until git is done.
+    pub switching: Option<String>,
     pub undo: Option<UndoToast>,
     pub tab: GitTab,
     pub history: crate::git_view_history::History,
@@ -118,6 +120,10 @@ impl GitViewStore {
         self.repos.entry(id).or_default()
     }
 
+    pub fn switching(&self, id: Uuid) -> Option<&str> {
+        self.repos.get(&id)?.switching.as_deref()
+    }
+
     /// Takes in finished loads, then starts the ones `repo` needs at `generation`.
     pub fn update(&mut self, id: Uuid, path: &Path, generation: u64) {
         while let Ok(msg) = self.rx.try_recv() {
@@ -163,6 +169,16 @@ impl GitViewStore {
             });
         }
         state.load_diff(id, path, key, tx, ctx);
+    }
+
+    /// After a switch: an Undo from the branch left behind would act on the new one.
+    pub fn finish_switch(&mut self, id: Uuid, switched: bool) {
+        let state = self.repo(id);
+        state.switching = None;
+        if switched {
+            state.revision += 1;
+            state.undo = None;
+        }
     }
 
     /// After the view ran git: reload even if the watcher hasn't noticed yet.

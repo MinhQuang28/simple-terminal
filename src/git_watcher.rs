@@ -22,10 +22,14 @@ const DEBOUNCE: Duration = Duration::from_millis(500);
 const MIN_INTERVAL: Duration = Duration::from_secs(2);
 /// Safety net for changes the watcher can't see (network mounts, dropped events).
 const FALLBACK_INTERVAL: Duration = Duration::from_secs(60);
+/// How long [`StatusChecker::check`] waits for a worker busy with other repos.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 
 enum Msg {
     Paths(Vec<PathBuf>),
     Changed(Vec<PathBuf>),
+    /// Re-read this repo at once, then answer.
+    Check(PathBuf, Sender<()>),
     /// The window came back to the front: run the fallback check if it came due meanwhile.
     Wake,
 }
@@ -75,6 +79,11 @@ impl GitWatcher {
         let _ = self.tx.send(Msg::Wake);
     }
 
+    /// A handle for background jobs that change a repo and need its new status right after.
+    pub fn checker(&self) -> StatusChecker {
+        StatusChecker(self.tx.clone())
+    }
+
     pub fn status(&self, path: &Path) -> Option<Arc<GitStatus>> {
         self.shared.lock().ok()?.statuses.get(path).cloned()
     }
@@ -87,6 +96,19 @@ impl GitWatcher {
     /// Watched folders that no longer exist, reported again at each check while they stay watched.
     pub fn take_gone(&self) -> Vec<PathBuf> {
         self.shared.lock().map(|mut s| std::mem::take(&mut s.gone)).unwrap_or_default()
+    }
+}
+
+pub struct StatusChecker(Sender<Msg>);
+
+impl StatusChecker {
+    /// Re-reads the status of `repo` without the watcher's debounce, and returns once it is in.
+    /// Blocks on git, so never call it from the UI thread.
+    pub fn check(&self, repo: &Path) {
+        let (done, finished) = mpsc::channel();
+        if self.0.send(Msg::Check(repo.to_path_buf(), done)).is_ok() {
+            let _ = finished.recv_timeout(CHECK_TIMEOUT);
+        }
     }
 }
 
@@ -145,6 +167,16 @@ impl Worker {
                         dirty.insert(repo);
                     }
                     false
+                }
+                Ok(Msg::Check(path, done)) => {
+                    if repos.contains(&path) {
+                        if self.refresh(&path, false) {
+                            self.ctx.request_repaint();
+                        }
+                        checked.insert(path, Instant::now());
+                    }
+                    let _ = done.send(());
+                    continue;
                 }
                 Ok(Msg::Wake) | Err(RecvTimeoutError::Timeout) => true,
                 Err(RecvTimeoutError::Disconnected) => return,
@@ -311,6 +343,28 @@ mod tests {
         assert_eq!(repo_for(&repos, Path::new("/a/b/c.rs")), Some(PathBuf::from("/a/b")));
         assert_eq!(repo_for(&repos, Path::new("/a/x.rs")), Some(PathBuf::from("/a")));
         assert_eq!(repo_for(&repos, Path::new("/z")), None);
+    }
+
+    #[test]
+    fn a_check_has_the_new_branch_in_when_it_returns() {
+        let root = std::env::temp_dir().join(format!("repodeck-check-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let root = root.canonicalize().unwrap();
+        let git = |args: &[&str]| {
+            let out = std::process::Command::new("git").arg("-C").arg(&root).args(args).output().unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        };
+        git(&["init", "-q", "-b", "main"]);
+        let watcher = GitWatcher::spawn(egui::Context::default());
+        watcher.set_paths(vec![root.clone()]);
+        let branch = || watcher.status(&root).map(|s| s.branch.clone());
+        watcher.checker().check(&root);
+        assert_eq!(branch().as_deref(), Some("main"));
+        // Well inside the minimum interval, which holds back checks that file events ask for.
+        git(&["symbolic-ref", "HEAD", "refs/heads/feature"]);
+        watcher.checker().check(&root);
+        assert_eq!(branch().as_deref(), Some("feature"));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

@@ -56,29 +56,7 @@ impl RepodeckApp {
                 }
             }
             Action::SwitchBranch { repo, branch, create } => {
-                let Some(path) = self.state.repo(repo).map(|r| r.path.clone()) else { return };
-                // Git sees those files clean, but saving them later would write this branch's
-                // text over the other one's.
-                let unsaved = self.buffers.dirty_under(&path);
-                if unsaved > 0 && !create {
-                    let files = if unsaved == 1 { "file" } else { "files" };
-                    let detail = format!("Save or revert {unsaved} unsaved {files} in this repo first.");
-                    crate::ui::toast::error(ctx, format!("Didn't switch to {branch}: {detail}"));
-                    self.report_error(&format!("Didn't switch to {branch}"), detail);
-                    return;
-                }
-                self.spawn_job("git-switch", move || {
-                    let result = crate::git_branch::switch(&path, &branch, create);
-                    Box::new(move |app: &mut RepodeckApp| match result {
-                        Ok(()) => crate::ui::toast::success(&app.ctx, format!("Switched to {branch}")),
-                        Err(err) => {
-                            // The click must answer where it was made; the inbox keeps the details.
-                            let why = crate::git_branch::failure_summary(&err);
-                            crate::ui::toast::error(&app.ctx, format!("Couldn't switch to {branch}: {why}"));
-                            app.report_error(&format!("Couldn't switch to {branch}"), err);
-                        }
-                    })
-                });
+                self.switch_branch(repo, branch, create);
                 return;
             }
             Action::Peek(pane) => {

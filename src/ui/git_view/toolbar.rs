@@ -31,7 +31,10 @@ pub(super) fn show(
     let mut index = state.tab as usize;
     segmented(ui, &["Changes", "History"], &mut index);
     state.tab = if index == 1 { GitTab::History } else { GitTab::Changes };
-    super::branch_button::show(ui, repo, &status.branch, &mut state.merge, actions);
+    match &state.switching {
+        Some(target) => super::branch_button::pending(ui, target),
+        None => super::branch_button::show(ui, repo, &status.branch, &mut state.merge, actions),
+    }
     sync_button(ui, repo, status, state.busy.as_deref(), actions);
 }
 

@@ -10,6 +10,7 @@ use super::design::{RADIUS_ROW, TEXT_BODY, TEXT_CAPTION, TEXT_SECONDARY, focus_r
 use super::inbox_panel;
 use super::model_menu;
 use super::open_in_menu;
+use super::spinner::loading_spinner;
 use super::usage_panel;
 use super::widgets::{icon_button_frame, muted, right_aligned, text_button, tinted_text_button};
 use crate::agent_launch::Agent;
@@ -190,6 +191,7 @@ pub fn status_bar(
     ui: &mut Ui,
     state: &AppState,
     status: Option<&GitStatus>,
+    switching: Option<&str>,
     agent: &AgentInfo<'_>,
     pool: &SessionPool,
     actions: &mut Vec<Action>,
@@ -206,17 +208,24 @@ pub fn status_bar(
                 let repo = state.selected_repo.and_then(|id| state.repo(id));
                 let (Some(status), Some(repo)) = (status, repo) else { return };
                 ui.add_space(4.0);
-                branch_menu::inline_glyph(ui, muted(ui));
-                let branch = text_button(ui, &status.branch, TEXT_SECONDARY).on_hover_text("Switch branch");
-                branch_menu::switch_menu(
-                    ui,
-                    &branch,
-                    RectAlign::TOP_START,
-                    repo,
-                    &status.branch,
-                    pool,
-                    actions,
-                );
+                if let Some(target) = switching {
+                    // The branch asked for, at once; it opens no menu until git is done.
+                    loading_spinner(ui, 12.0);
+                    ui.add_enabled_ui(false, |ui| text_button(ui, target, TEXT_SECONDARY));
+                } else {
+                    branch_menu::inline_glyph(ui, muted(ui));
+                    let branch =
+                        text_button(ui, &status.branch, TEXT_SECONDARY).on_hover_text("Switch branch");
+                    branch_menu::switch_menu(
+                        ui,
+                        &branch,
+                        RectAlign::TOP_START,
+                        repo,
+                        &status.branch,
+                        pool,
+                        actions,
+                    );
+                }
                 if status.ahead > 0 || status.behind > 0 {
                     let sync = format!("↑{} ↓{}", status.ahead, status.behind);
                     ui.label(RichText::new(sync).color(muted(ui)).size(TEXT_SECONDARY));
