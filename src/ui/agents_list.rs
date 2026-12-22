@@ -1,7 +1,7 @@
-//! The sidebar's Agents strip: every agent tab across projects in one list under the project
-//! tree, in sections by what they are doing (the ones waiting on the user first) or by repo, so
-//! a dozen agents in different repos can be watched without opening each. An agent started by another
-//! through the `repodeck` CLI is listed under it.
+//! The list behind the sidebar's Agents button: every agent tab across projects, in sections by
+//! what they are doing (the ones waiting on the user first) or by repo, so a dozen agents in
+//! different repos can be watched without opening each. An agent started by another through the
+//! `repodeck` CLI is listed under it.
 
 use std::cmp::Reverse;
 
@@ -11,7 +11,9 @@ use uuid::Uuid;
 use super::Action;
 use super::agent_status;
 use super::claude_icon::ICON_SIZE;
+use super::context_menu::Item;
 use super::design::{TEXT_CAPTION, TEXT_SECONDARY};
+use super::icons::Icon;
 use super::program_icon;
 use super::repo_indicators::busy_mark;
 use super::sidebar::{tab_agent, tab_busy, tab_menu, tab_program, tab_status, tab_title};
@@ -98,9 +100,21 @@ fn section_heading(ui: &mut Ui, label: &str, color: Color32, count: usize) {
     ui.add_space(2.0);
 }
 
-/// Agent tabs in every project.
-pub fn count(state: &AppState, pool: &SessionPool) -> usize {
-    agent_tabs(state, pool).count()
+/// The agents of every project at a glance.
+#[derive(Default)]
+pub struct Summary {
+    pub count: usize,
+    /// The most pressing status waiting on the user.
+    pub needs: Option<AgentStatus>,
+    pub busy: bool,
+}
+
+pub fn summary(state: &AppState, pool: &SessionPool) -> Summary {
+    agent_tabs(state, pool).fold(Summary::default(), |sum, (_, tab)| Summary {
+        count: sum.count + 1,
+        needs: sum.needs.max(tab_status(tab, pool).filter(|s| s.needs_attention())),
+        busy: sum.busy || tab_busy(tab, pool),
+    })
 }
 
 /// Tabs started as agents, and terminal tabs where an agent reports its status (OSC 7501).
@@ -262,11 +276,14 @@ fn entry_row(
         actions.push(Action::SelectTab { repo: repo.id, tab: tab.id });
     }
     response.context_menu(|ui| {
-        let label = if tab.pinned { "Unpin" } else { "Pin to top" };
-        if ui.button(label).clicked() {
+        let pin = if tab.pinned {
+            Item::new(Icon::Unpin, "Unpin")
+        } else {
+            Item::new(Icon::Pin, "Pin to top")
+        };
+        if pin.clicked(ui) {
             actions.push(Action::TogglePinTab { repo: repo.id, tab: tab.id });
         }
-        ui.separator();
         tab_menu(ui, state, repo.id, tab.id, actions);
     });
 }

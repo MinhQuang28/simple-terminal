@@ -7,9 +7,11 @@ use uuid::Uuid;
 use super::Action;
 use super::agent_status;
 use super::claude_icon::ICON_SIZE;
+use super::context_menu::{Item, divider};
 use super::design::{RADIUS_ROW, TEXT_BODY, focus_ring};
 use super::file_icon;
 use super::history_menu;
+use super::icons::Icon;
 use super::new_tab_menu;
 use super::program_icon;
 use super::sidebar::{tab_busy, tab_menu, tab_program, tab_status, tab_title};
@@ -231,17 +233,18 @@ fn tab_item(
 
 /// A file tab's menu: close it, or take its file elsewhere.
 fn file_menu(ui: &mut Ui, repo: &Repo, tab: &Tab, path: &std::path::Path, actions: &mut Vec<Action>) {
-    if ui.button("Close").clicked() {
-        actions.push(Action::CloseTab { repo: repo.id, tab: tab.id });
-    }
-    if ui.button("Open in external editor").clicked() {
+    if Item::new(Icon::External, "Open in external editor").clicked(ui) {
         actions.push(Action::OpenExternally { path: path.to_path_buf(), line: 1, col: 1 });
     }
-    if ui.button("Show diff").clicked() {
+    if Item::new(Icon::Diff, "Show diff").clicked(ui) {
         actions.push(Action::OpenDiff { repo: repo.id, path: path.to_path_buf() });
     }
-    if ui.button("Reveal in Finder").clicked() {
+    if Item::new(Icon::FolderOpen, "Reveal in Finder").clicked(ui) {
         actions.push(Action::RevealPath(path.to_path_buf()));
+    }
+    divider(ui);
+    if Item::new(Icon::Close, "Close tab").command("tab.close").danger().clicked(ui) {
+        actions.push(Action::CloseTab { repo: repo.id, tab: tab.id });
     }
 }
 

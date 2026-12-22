@@ -1,69 +1,69 @@
-use alacritty_terminal::grid::Dimensions;
-use alacritty_terminal::index::{Column, Line, Point, Side};
-use alacritty_terminal::selection::{Selection, SelectionType};
 use alacritty_terminal::vte::ansi::{ClearMode, Handler};
-use eframe::egui::{Align, Button, Color32, Label, Layout, Rect, RichText, Ui, UiBuilder, vec2};
+use eframe::egui::{Align, Color32, Label, Layout, Rect, RichText, Ui, UiBuilder, vec2};
 use uuid::Uuid;
 
 use super::Action;
+use super::context_menu::{Item, divider, submenu};
+use super::icons::Icon;
 use super::widgets::muted;
 use crate::model::{PaneKind, SplitDir};
 use crate::terminal::TerminalSession;
 use crate::terminal::last_text_line;
 
 /// Right-click menu of a terminal pane.
-pub fn pane_menu(ui: &mut Ui, session: &TerminalSession, tab: Uuid, pane: Uuid, actions: &mut Vec<Action>) {
-    if ui
-        .add(Button::new("Split right").shortcut_text(crate::keymap_hint::hint("pane.split_right")))
-        .clicked()
-    {
-        actions.push(Action::Split { dir: SplitDir::Right, kind: PaneKind::Shell });
-    }
-    if ui.add(Button::new("Split down").shortcut_text(crate::keymap_hint::hint("pane.split_down"))).clicked()
-    {
-        actions.push(Action::Split { dir: SplitDir::Down, kind: PaneKind::Shell });
-    }
-    if ui.button("Split right with Claude").clicked() {
-        actions.push(Action::Split { dir: SplitDir::Right, kind: PaneKind::Agent });
-    }
-    if ui.button("Split down with Claude").clicked() {
-        actions.push(Action::Split { dir: SplitDir::Down, kind: PaneKind::Agent });
-    }
-    if ui.add(Button::new("Zoom pane").shortcut_text(crate::keymap_hint::hint("pane.zoom"))).clicked() {
-        actions.push(Action::ToggleZoom);
-    }
-    ui.separator();
+pub fn pane_menu(
+    ui: &mut Ui,
+    session: &mut TerminalSession,
+    tab: Uuid,
+    pane: Uuid,
+    actions: &mut Vec<Action>,
+) {
     let selection = session.term.lock().selection_to_string();
-    if ui.add_enabled(selection.is_some(), Button::new("Copy").shortcut_text("⌘C")).clicked()
+    if Item::new(Icon::Copy, "Copy").keys("⌘C").enabled(selection.is_some()).clicked(ui)
         && let Some(text) = selection
     {
         ui.ctx().copy_text(text);
     }
     let output = session.last_output();
-    if ui.add_enabled(output.is_some(), Button::new("Copy last output")).clicked()
+    if Item::new(Icon::Terminal, "Copy last output").enabled(output.is_some()).clicked(ui)
         && let Some(text) = output
     {
         ui.ctx().copy_text(text);
     }
-    if ui.button("Paste").clicked() {
+    if Item::new(Icon::Paste, "Paste").keys("⌘V").clicked(ui) {
         ui.ctx().send_viewport_cmd(eframe::egui::ViewportCommand::RequestPaste);
     }
-    if ui.button("Select all").clicked() {
-        let mut term = session.term.lock();
-        let end = Point::new(Line(term.screen_lines() as i32 - 1), Column(term.columns() - 1));
-        let start = Point::new(Line(-(term.grid().history_size() as i32)), Column(0));
-        let mut selection = Selection::new(SelectionType::Simple, start, Side::Left);
-        selection.update(end, Side::Right);
-        term.selection = Some(selection);
+    if Item::new(Icon::SelectAll, "Select all").command("terminal.select_all").clicked(ui) {
+        session.select_all();
     }
-    if ui.button("Clear scrollback").clicked() {
+    divider(ui);
+    let split = |dir, kind| Action::Split { dir, kind };
+    if Item::new(Icon::SplitRight, "Split right").command("pane.split_right").clicked(ui) {
+        actions.push(split(SplitDir::Right, PaneKind::Shell));
+    }
+    if Item::new(Icon::SplitDown, "Split down").command("pane.split_down").clicked(ui) {
+        actions.push(split(SplitDir::Down, PaneKind::Shell));
+    }
+    submenu(ui, Icon::Agent, "Split with Claude", |ui| {
+        if Item::new(Icon::SplitRight, "Right").clicked(ui) {
+            actions.push(split(SplitDir::Right, PaneKind::Agent));
+        }
+        if Item::new(Icon::SplitDown, "Down").clicked(ui) {
+            actions.push(split(SplitDir::Down, PaneKind::Agent));
+        }
+    });
+    if Item::new(Icon::Zoom, "Zoom pane").command("pane.zoom").clicked(ui) {
+        actions.push(Action::ToggleZoom);
+    }
+    divider(ui);
+    if Item::new(Icon::Eraser, "Clear scrollback").clicked(ui) {
         session.term.lock().clear_screen(ClearMode::Saved);
     }
-    if ui.button("Restart").clicked() {
+    if Item::new(Icon::Restart, "Restart").clicked(ui) {
         actions.push(Action::RestartPane(pane));
     }
-    ui.separator();
-    if ui.add(Button::new("Close pane").shortcut_text(crate::keymap_hint::hint("pane.close"))).clicked() {
+    divider(ui);
+    if Item::new(Icon::Close, "Close pane").command("pane.close").danger().clicked(ui) {
         actions.push(Action::ClosePane { tab, pane });
     }
 }

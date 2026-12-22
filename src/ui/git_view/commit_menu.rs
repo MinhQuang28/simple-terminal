@@ -2,7 +2,7 @@
 //! revert, cherry-pick onto another branch, reset; and the dialogs that ask for a name or for
 //! confirmation first.
 
-use eframe::egui::{Ui, containers::menu};
+use eframe::egui::Ui;
 
 use crate::git_plus::commit_actions::ResetMode;
 use crate::git_plus::history::Commit;
@@ -10,7 +10,9 @@ use crate::git_plus::ops::GitOp;
 use crate::git_view_history::{History, Prompt};
 use crate::model::Repo;
 use crate::ui::Action;
+use crate::ui::context_menu::{Item, divider, submenu};
 use crate::ui::dialog_kit::{self, Tone};
+use crate::ui::icons::Icon;
 
 pub fn show(
     ui: &mut Ui,
@@ -22,44 +24,45 @@ pub fn show(
     actions: &mut Vec<Action>,
 ) {
     let op = |op| Action::Git { repo: repo.id, op };
-    if ui.button("Copy SHA").clicked() {
+    if Item::new(Icon::Copy, "Copy SHA").clicked(ui) {
         ui.ctx().copy_text(commit.hash.clone());
     }
-    if ui.button("Copy Subject").clicked() {
+    if Item::new(Icon::Copy, "Copy Subject").clicked(ui) {
         ui.ctx().copy_text(commit.subject.clone());
     }
-    ui.separator();
-    if ui.button("Create Branch from Commit…").clicked() {
+    divider(ui);
+    if Item::new(Icon::BranchPlus, "Create Branch from Commit…").clicked(ui) {
         *prompt = Some(Prompt::Branch { at: commit.hash.clone(), name: String::new() });
     }
-    if ui.button("Create Tag…").clicked() {
+    if Item::new(Icon::Tag, "Create Tag…").clicked(ui) {
         *prompt = Some(Prompt::Tag { at: commit.hash.clone(), name: String::new() });
     }
-    if !head && ui.button("Check Out Commit").clicked() {
+    if !head && Item::new(Icon::Pull, "Check Out Commit").clicked(ui) {
         actions.push(op(GitOp::CheckoutCommit(commit.hash.clone())));
     }
-    ui.separator();
-    if ui.button("Revert Changes in Commit").clicked() {
+    divider(ui);
+    if Item::new(Icon::Undo, "Revert Changes in Commit").clicked(ui) {
         actions.push(op(GitOp::Revert(commit.clone())));
     }
     if !branches.is_empty() {
-        menu::SubMenuButton::new("Cherry-pick onto").ui(ui, |ui| {
+        submenu(ui, Icon::CherryPick, "Cherry-pick onto", |ui| {
             for branch in branches {
-                if ui.button(branch).clicked() {
+                if Item::new(Icon::Branch, branch).clicked(ui) {
                     actions.push(op(GitOp::CherryPick { hash: commit.hash.clone(), onto: branch.clone() }));
                 }
             }
         });
     }
     if !head {
-        menu::SubMenuButton::new("Reset to This Commit").ui(ui, |ui| {
-            if ui.button("Soft — keep changes staged").clicked() {
+        submenu(ui, Icon::Restart, "Reset to This Commit", |ui| {
+            if Item::new(Icon::Plus, "Soft — keep changes staged").clicked(ui) {
                 actions.push(op(GitOp::Reset { hash: commit.hash.clone(), mode: ResetMode::Soft }));
             }
-            if ui.button("Mixed — keep changes unstaged").clicked() {
+            if Item::new(Icon::Minus, "Mixed — keep changes unstaged").clicked(ui) {
                 actions.push(op(GitOp::Reset { hash: commit.hash.clone(), mode: ResetMode::Mixed }));
             }
-            if ui.button("Hard — discard every change…").clicked() {
+            divider(ui);
+            if Item::new(Icon::Trash, "Hard — discard every change…").danger().clicked(ui) {
                 *prompt = Some(Prompt::HardReset { hash: commit.hash.clone() });
             }
         });

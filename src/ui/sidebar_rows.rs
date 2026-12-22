@@ -4,7 +4,7 @@ use super::Action;
 use super::design::{TEXT_BODY, TEXT_CAPTION, TEXT_MICRO};
 use super::repo_drag;
 use super::repo_indicators::{RepoRow, indicators, tabs_chevron};
-use super::sidebar_repo_menus::{repo_actions_menu, repo_menu};
+use super::sidebar_repo_menus::repo_menu;
 use super::sidebar_worktree_rows::{TEXT_INDENT, worktree_row};
 use super::widgets::{GLYPH_BUTTON_SIZE, avatar, menu_icon, muted, right_aligned, row_hovered, row_sized};
 use crate::git_watcher::GitWatcher;
@@ -39,7 +39,16 @@ pub fn repo_block(
     let pr = prs.pr(&repo.path).flatten();
     let status = git.status(&repo.path);
     let row =
-        RepoRow { repo, status: status.as_deref(), pr: pr.as_deref(), pool, now, presets, opens, layouts };
+        RepoRow {
+            repo,
+            status: status.as_deref(),
+            pr: pr.as_deref(),
+            pool,
+            now,
+            presets,
+            opens,
+            layouts,
+        };
     let expandable = !worktrees.is_empty();
     match state.settings.repo_layout {
         RepoLayout::Compact => repo_row(ui, &row, selected, expandable, actions),
@@ -76,7 +85,7 @@ fn name_row(ui: &mut Ui, row: &RepoRow, current: bool, actions: &mut Vec<Action>
     let (response, ()) = row_sized(ui, false, REPO_INDENT, 32.0, |ui| {
         let shown = current || row_hovered(ui);
         right_aligned(ui, |ui| {
-            menu_icon(ui, "⋯", shown, |ui| repo_actions_menu(ui, repo, actions));
+            menu_icon(ui, "⋯", shown, |ui| repo_menu(ui, row, actions));
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 avatar(ui, &repo.name, AVATAR);
                 ui.add(Label::new(RichText::new(&repo.name).size(TEXT_BODY)).truncate().selectable(false));
@@ -133,7 +142,7 @@ fn repo_row(ui: &mut Ui, row: &RepoRow, selected: bool, expandable: bool, action
         // Controls go first so the name and branch truncate to the space they leave.
         right_aligned(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            menu_icon(ui, "⋯", shown, |ui| repo_actions_menu(ui, repo, actions));
+            menu_icon(ui, "⋯", shown, |ui| repo_menu(ui, row, actions));
             indicators(ui, row, actions);
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 avatar(ui, &repo.name, AVATAR);

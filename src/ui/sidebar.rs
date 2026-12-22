@@ -1,14 +1,16 @@
 use eframe::egui::{
-    Align, Button, Frame, Label, Layout, Panel, Rect, RichText, ScrollArea, Sense, Stroke, Ui, vec2,
+    Align, Frame, Label, Layout, Panel, Rect, RichText, ScrollArea, Sense, Stroke, Ui, vec2,
 };
 use uuid::Uuid;
 
 use super::Action;
 use super::agent_status;
-use super::agents_list;
+use super::agents_popup;
 use super::chevron;
 use super::chrome::window_drag_area;
+use super::context_menu::{Item, divider, submenu};
 use super::design::{TEXT_BODY, TEXT_CAPTION, TEXT_SECONDARY, hairline};
+use super::icons::Icon;
 use super::repo_drag::{self, RepoSpan};
 use super::repo_indicators::busy_mark;
 use super::sidebar_rows::repo_block;
@@ -17,7 +19,7 @@ use crate::agent_events::AgentStatus;
 use crate::agent_launch::Agent;
 use crate::file_drag::FileDrag;
 use crate::git_watcher::GitWatcher;
-use crate::model::{AgentsSort, AppState, PaneKind, Project, Repo, Tab, now_secs};
+use crate::model::{AppState, PaneKind, Project, Repo, Tab, now_secs};
 use crate::pr_status::PrWatcher;
 use crate::programs::{self, Program};
 use crate::session_pool::SessionPool;
@@ -26,8 +28,6 @@ use crate::tab_title;
 pub(super) const TRAFFIC_LIGHTS_HEIGHT: f32 = 34.0;
 /// Space on each side of the hairline that separates projects.
 const PROJECT_GAP: f32 = 10.0;
-/// Least room the agents strip keeps, and leaves the project tree above it.
-const AGENTS_MIN_HEIGHT: f32 = 96.0;
 
 pub fn show(
     ui: &mut Ui,
@@ -64,12 +64,9 @@ pub fn show(
             {
                 actions.push(Action::OpenSettings);
             }
+            agents_popup::show(ui, state, pool, actions);
         });
     });
-
-    if agents_list::count(state, pool) > 0 {
-        agents_section(ui, state, pool, actions);
-    }
 
     let mut spans: Vec<(Uuid, Rect)> = Vec::new();
     let mut repo_spans: Vec<RepoSpan> = Vec::new();
@@ -141,51 +138,6 @@ fn drop_target(ui: &Ui, drag: &FileDrag, spans: &[(Uuid, Rect)], actions: &mut V
     }
 }
 
-/// Every agent across projects, in a strip under the project tree that the user drags taller
-/// or shorter; absent while no agent runs.
-fn agents_section(ui: &mut Ui, state: &AppState, pool: &SessionPool, actions: &mut Vec<Action>) {
-    let tallest = (ui.available_height() - AGENTS_MIN_HEIGHT).max(AGENTS_MIN_HEIGHT);
-    Panel::bottom("sidebar-agents")
-        .resizable(true)
-        .show_separator_line(false)
-        .default_size(220.0)
-        .size_range(AGENTS_MIN_HEIGHT..=tallest)
-        .frame(Frame::new())
-        .show(ui, |ui| {
-            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-            ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(1.0, hairline(ui)));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.add_space(6.0);
-                section_title(ui, "Agents");
-                right_aligned(ui, |ui| {
-                    ui.add_space(6.0);
-                    menu_icon(ui, "≡", true, |ui| agents_sort_menu(ui, state.agents_sort, actions))
-                        .on_hover_text("Sort agents");
-                    let overview = crate::keymap_hint::with_hint("Agents overview", "agent.overview");
-                    if glyph_button(ui, "⊞").on_hover_text(overview).clicked() {
-                        actions.push(Action::OpenAgentsOverview);
-                    }
-                });
-            });
-            ui.add_space(4.0);
-            ScrollArea::vertical().id_salt("sidebar-agents-list").auto_shrink(false).show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                agents_list::show(ui, state, pool, actions);
-            });
-        });
-}
-
-fn agents_sort_menu(ui: &mut Ui, current: AgentsSort, actions: &mut Vec<Action>) {
-    ui.label(RichText::new("Sort agents").color(muted(ui)).size(TEXT_CAPTION));
-    for (sort, label) in [(AgentsSort::Priority, "Priority"), (AgentsSort::ByRepo, "Grouped by repo")] {
-        let mark = if sort == current { "✓" } else { "" };
-        if ui.add(Button::new(label).shortcut_text(mark)).clicked() {
-            actions.push(Action::SetAgentsSort(sort));
-        }
-    }
-}
-
 /// Heading of a sidebar section.
 fn section_title(ui: &mut Ui, text: &str) {
     let title = RichText::new(text).color(ui.visuals().text_color()).size(TEXT_SECONDARY);
@@ -197,18 +149,7 @@ fn project_row(ui: &mut Ui, project: &Project, pool: &SessionPool, actions: &mut
         let hovered = row_hovered(ui);
         right_aligned(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            menu_icon(ui, "⋯", hovered, |ui| {
-                if ui.button("Add repositories…").clicked() {
-                    actions.push(Action::AddRepos(project.id));
-                }
-                if ui.button("Rename…").clicked() {
-                    actions.push(Action::OpenRenameProject(project.id));
-                }
-                ui.separator();
-                if ui.button("Remove project").clicked() {
-                    actions.push(Action::RemoveProject(project.id));
-                }
-            });
+            menu_icon(ui, "⋯", hovered, |ui| project_menu(ui, project, actions));
             // A folded project still says when an agent in it works or waits on the user.
             if project.collapsed {
                 let tabs = || project.repos.iter().flat_map(|r| &r.tabs);
@@ -235,6 +176,21 @@ fn project_row(ui: &mut Ui, project: &Project, pool: &SessionPool, actions: &mut
     if response.clicked() {
         actions.push(Action::ToggleProject(project.id));
     }
+    response.context_menu(|ui| project_menu(ui, project, actions));
+}
+
+/// The menu of a project, on its "⋯" and on a right click.
+fn project_menu(ui: &mut Ui, project: &Project, actions: &mut Vec<Action>) {
+    if Item::new(Icon::FolderPlus, "Add repositories…").clicked(ui) {
+        actions.push(Action::AddRepos(project.id));
+    }
+    if Item::new(Icon::Rename, "Rename…").clicked(ui) {
+        actions.push(Action::OpenRenameProject(project.id));
+    }
+    divider(ui);
+    if Item::new(Icon::Minus, "Remove project").danger().clicked(ui) {
+        actions.push(Action::RemoveProject(project.id));
+    }
 }
 
 pub fn tab_menu(ui: &mut Ui, state: &AppState, repo: Uuid, tab: Uuid, actions: &mut Vec<Action>) {
@@ -246,48 +202,48 @@ pub fn tab_menu(ui: &mut Ui, state: &AppState, repo: Uuid, tab: Uuid, actions: &
         .and_then(|r| r.tabs.iter().find(|t| t.id == tab))
         .and_then(|t| t.active_pane.or_else(|| t.panes.first().map(|p| p.id)));
     if let Some(pane) = pane.filter(|_| !shown)
-        && ui.button("Peek").clicked()
+        && Item::new(Icon::Eye, "Peek").clicked(ui)
     {
         actions.push(Action::Peek(pane));
     }
-    if ui.button("Rename tab…").clicked() {
+    if Item::new(Icon::Rename, "Rename tab…").clicked(ui) {
         actions.push(Action::OpenRenameTab { repo, tab });
     }
     let agent = pane.and_then(|p| state.find_pane(p)).is_some_and(|(_, _, p)| p.kind == PaneKind::Agent);
-    if let Some(pane) = pane.filter(|_| agent)
-        && ui.button("Queue prompts…").clicked()
-    {
-        actions.push(Action::OpenQueue(Some(pane)));
+    if let Some(pane) = pane.filter(|_| agent) {
+        divider(ui);
+        if Item::new(Icon::Queue, "Queue prompts…").command("agent.queue_prompt").clicked(ui) {
+            actions.push(Action::OpenQueue(Some(pane)));
+        }
+        if Item::new(Icon::Brief, "Task brief…").command("agent.brief").clicked(ui) {
+            actions.push(Action::OpenBrief(pane));
+        }
     }
-    if let Some(pane) = pane.filter(|_| agent)
-        && ui.button("Task brief…").clicked()
-    {
-        actions.push(Action::OpenBrief(pane));
-    }
-    let terminal =
-        state.repo(repo).and_then(|r| r.tabs.iter().find(|t| t.id == tab)).is_some_and(|t| !t.is_document());
-    if terminal && ui.button("Save layout…").clicked() {
+    divider(ui);
+    let found = state.repo(repo).and_then(|r| r.tabs.iter().find(|t| t.id == tab));
+    if found.is_some_and(|t| !t.is_document()) && Item::new(Icon::Layout, "Save layout…").clicked(ui) {
         actions.push(Action::OpenSaveLayout { repo, tab });
     }
     let others: Vec<&Repo> = state.projects.iter().flat_map(|p| &p.repos).filter(|r| r.id != repo).collect();
     if !others.is_empty() {
-        ui.menu_button("Move to", |ui| {
-            ui.set_min_width(180.0);
+        submenu(ui, Icon::MoveTo, "Move to", |ui| {
             for other in others {
-                if ui.button(&other.name).clicked() {
+                if Item::new(Icon::Folder, &other.name).clicked(ui) {
                     actions.push(Action::MoveTabToRepo { from: repo, tab, to: other.id });
-                    ui.close();
                 }
             }
         });
     }
-    let settled =
-        state.repo(repo).and_then(|r| r.tabs.iter().find(|t| t.id == tab)).is_some_and(|t| t.settled);
-    let settle = if settled { "Bring back" } else { "Settle (hide until it needs you)" };
-    if ui.button(settle).clicked() {
+    let settle = if found.is_some_and(|t| t.settled) {
+        Item::new(Icon::Unsettle, "Bring back")
+    } else {
+        Item::new(Icon::Settle, "Hide until it needs you")
+    };
+    if settle.clicked(ui) {
         actions.push(Action::ToggleSettleTab { repo, tab });
     }
-    if ui.add(Button::new("Close tab").shortcut_text(crate::keymap_hint::hint("tab.close"))).clicked() {
+    divider(ui);
+    if Item::new(Icon::Close, "Close tab").command("tab.close").danger().clicked(ui) {
         actions.push(Action::CloseTab { repo, tab });
     }
 }

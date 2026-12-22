@@ -11,6 +11,7 @@ use super::file_row;
 use super::icons::{self, Icon};
 use crate::git_view_history::History;
 use crate::model::Repo;
+use crate::ui::context_menu::Item;
 use crate::ui::design::{TEXT_BODY, TEXT_SECONDARY, TEXT_TITLE};
 
 /// "N changed files" and the commit's files; clicking one shows its diff.
@@ -42,7 +43,7 @@ pub fn files(ui: &mut Ui, repo: &Repo, h: &mut History) {
                 h.detail.file = Some(file.path.clone());
             }
             row.context_menu(|ui| {
-                if ui.button("Copy Path").clicked() {
+                if Item::new(Icon::Copy, "Copy Path").clicked(ui) {
                     ui.ctx().copy_text(file.path.clone());
                 }
             });

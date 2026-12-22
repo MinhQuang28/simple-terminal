@@ -3,7 +3,9 @@ use std::path::Path;
 use eframe::egui::{Align, Id, Label, Layout, RichText, TextEdit, Ui};
 
 use super::Action;
+use super::context_menu::{Item, divider};
 use super::design::{self, TEXT_BODY, TEXT_CAPTION};
+use super::icons::Icon;
 use super::spinner::loading_spinner;
 use super::widgets::{accent, glyph_button, muted, right_aligned, row, row_hovered, row_sized, tag};
 use crate::library::{McpServer, Skill};
@@ -41,10 +43,11 @@ pub fn show(
             actions.push(Action::InsertPrompt(prompt.text.clone()));
         }
         response.on_hover_text(&prompt.text).context_menu(|ui| {
-            if ui.button("Edit…").clicked() {
+            if Item::new(Icon::Rename, "Edit…").clicked(ui) {
                 actions.push(Action::OpenEditPrompt(Some(index)));
             }
-            if ui.button("Delete").clicked() {
+            divider(ui);
+            if Item::new(Icon::Trash, "Delete").danger().clicked(ui) {
                 actions.push(Action::DeletePrompt(index));
             }
         });
@@ -154,13 +157,13 @@ fn skill_row(ui: &mut Ui, repo: &Repo, skill: &Skill, actions: &mut Vec<Action>)
         actions.push(Action::OpenFile { repo: repo.id, path: skill.file.clone() });
     }
     response.context_menu(|ui| {
-        if ui.button(format!("Use in agent ({})", skill.command())).clicked() {
+        if Item::new(Icon::Agent, &format!("Use in agent ({})", skill.command())).clicked(ui) {
             actions.push(Action::InsertPrompt(format!("{} ", skill.command())));
         }
-        if ui.button("Open SKILL.md").clicked() {
+        if Item::new(Icon::File, "Open SKILL.md").clicked(ui) {
             actions.push(Action::OpenFile { repo: repo.id, path: skill.file.clone() });
         }
-        if ui.button("Copy command").clicked() {
+        if Item::new(Icon::Copy, "Copy command").clicked(ui) {
             ui.ctx().copy_text(skill.command());
         }
     });

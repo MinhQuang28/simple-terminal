@@ -8,9 +8,9 @@ use super::Action;
 use super::branch_menu::inline_glyph;
 use super::design::TEXT_SECONDARY;
 use super::repo_indicators::{RepoRow, indicators};
+use super::sidebar_repo_menus::worktree_menu;
 use super::sidebar_rows::select_and_open;
 use super::widgets::{muted, right_aligned, row_sized};
-use crate::model::{PaneKind, Repo};
 
 /// The branch row and the tree guides line up with the repo name, past its avatar.
 pub const TEXT_INDENT: f32 = 6.0 + 24.0 + 10.0;
@@ -45,25 +45,9 @@ pub fn worktree_row(ui: &mut Ui, row: &RepoRow, selected: bool, last: bool, acti
     if response.clicked() {
         select_and_open(row, actions);
     }
-    response.on_hover_text(repo.path.display().to_string()).context_menu(|ui| {
-        if ui.button("New Claude session").clicked() {
-            actions.push(Action::NewTab { repo: repo.id, kind: PaneKind::Agent });
-        }
-        if ui.button("New terminal").clicked() {
-            actions.push(Action::NewTab { repo: repo.id, kind: PaneKind::Shell });
-        }
-        worktree_menu(ui, repo, actions);
-    });
-}
-
-fn worktree_menu(ui: &mut Ui, repo: &Repo, actions: &mut Vec<Action>) {
-    ui.separator();
-    if ui.button("Reveal worktree in Finder").clicked() {
-        actions.push(Action::RevealRepo(repo.id));
-    }
-    if ui.button("Remove worktree…").clicked() {
-        actions.push(Action::OpenRemoveWorktree(repo.id));
-    }
+    response
+        .on_hover_text(repo.path.display().to_string())
+        .context_menu(|ui| worktree_menu(ui, row, actions));
 }
 
 /// The `├`/`└` guide joining a worktree to its repo; `last` stops the vertical line at this row.

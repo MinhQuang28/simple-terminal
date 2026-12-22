@@ -14,6 +14,7 @@ use crate::git_plus::ops::GitOp;
 use crate::git_plus::working_tree::{Area, ChangedFile, WorkingTree};
 use crate::git_view_store::{FileId, RepoGit, file_id};
 use crate::model::Repo;
+use crate::ui::context_menu::Item;
 use crate::ui::Action;
 
 /// The filter field, as a capsule; shown while there are changes.
@@ -80,7 +81,9 @@ pub fn show(ui: &mut Ui, repo: &Repo, state: &mut RepoGit, tree: &WorkingTree, a
     header(ui, "Changes", unstaged.len(), |ui| {
         if !tree.is_empty() {
             let more = icons::button(ui, Icon::More, "More");
-            Popup::menu(&more).show(|ui| discard_all = ui.button("Discard All Changes…").clicked());
+            Popup::menu(&more).show(|ui| {
+                discard_all = Item::new(Icon::Trash, "Discard All Changes…").danger().clicked(ui);
+            });
         }
         if !tree.unstaged.is_empty() && icons::button(ui, Icon::Plus, "Stage all").clicked() {
             actions.push(op(GitOp::StageAll));

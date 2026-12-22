@@ -17,6 +17,7 @@ use crate::git_plus::ops::GitOp;
 use crate::git_view_merge::MergeDialog;
 use crate::model::Repo;
 use crate::ui::Action;
+use crate::ui::context_menu::{Item, divider};
 use crate::ui::design::{MENU_PADDING, TEXT_BODY, TEXT_CAPTION, TEXT_SECONDARY, surface_frame};
 use crate::ui::spinner::loading_spinner_at;
 
@@ -111,7 +112,7 @@ pub(super) fn show(
                         ui.close();
                     }
                     response.context_menu(|ui| {
-                        if !is_current && ui.button(format!("Switch to {name}")).clicked() {
+                        if !is_current && Item::new(Icon::Branch, &format!("Switch to {name}")).clicked(ui) {
                             actions.push(Action::SwitchBranch {
                                 repo: repo.id,
                                 branch: name.clone(),
@@ -132,7 +133,7 @@ pub(super) fn show(
                         ui.close();
                     }
                     response.context_menu(|ui| {
-                        if ui.button("Check Out as Local Branch").clicked() {
+                        if Item::new(Icon::Branch, "Check Out as Local Branch").clicked(ui) {
                             actions.push(Action::Git { repo: repo.id, op: GitOp::Track(name.clone()) });
                         }
                         branch_menu(ui, repo, name, &current, true, merge, actions);
@@ -166,16 +167,16 @@ fn branch_menu(
     actions: &mut Vec<Action>,
 ) {
     if other {
-        if ui.button(format!("Merge {name} into {current}…")).clicked() {
+        if Item::new(Icon::Merge, &format!("Merge {name} into {current}…")).clicked(ui) {
             *merge = Some(MergeDialog::open(&repo.path, Some(name.to_string()), ui.ctx()));
         }
-        if ui.button(format!("Rebase {current} onto {name}")).clicked() {
+        if Item::new(Icon::Push, &format!("Rebase {current} onto {name}")).clicked(ui) {
             let op = GitOp::Merge { branch: name.into(), into: current.into(), strategy: Strategy::Rebase };
             actions.push(Action::Git { repo: repo.id, op });
         }
-        ui.separator();
+        divider(ui);
     }
-    if ui.button("Copy Name").clicked() {
+    if Item::new(Icon::Copy, "Copy Name").clicked(ui) {
         ui.ctx().copy_text(name.to_string());
     }
 }

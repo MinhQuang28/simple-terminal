@@ -6,8 +6,10 @@ use eframe::egui::{Label, RichText, Ui};
 
 use super::Action;
 use super::chevron;
+use super::context_menu::{Item, divider};
 use super::design::TEXT_BODY;
 use super::file_icon;
+use super::icons::Icon;
 use super::widgets::{muted, row_sized};
 use crate::file_tree::{Entry, FileTree};
 use crate::model::Repo;
@@ -59,17 +61,17 @@ pub fn directory(
 }
 
 fn entry_menu(ui: &mut Ui, repo: &Repo, entry: &Entry, actions: &mut Vec<Action>) {
-    if !entry.is_dir && ui.button("Open file").clicked() {
+    if !entry.is_dir && Item::new(Icon::File, "Open file").clicked(ui) {
         actions.push(Action::OpenFile { repo: repo.id, path: entry.path.clone() });
     }
-    if !entry.is_dir && ui.button("Open in external editor").clicked() {
+    if !entry.is_dir && Item::new(Icon::External, "Open in external editor").clicked(ui) {
         actions.push(Action::OpenExternally { path: entry.path.clone(), line: 1, col: 1 });
     }
-    if ui.button("Reveal in Finder").clicked() {
+    if Item::new(Icon::FolderOpen, "Reveal in Finder").clicked(ui) {
         actions.push(Action::RevealPath(entry.path.clone()));
     }
-    ui.separator();
-    if ui.button("Move to Trash…").clicked() {
+    divider(ui);
+    if Item::new(Icon::Trash, "Move to Trash…").danger().clicked(ui) {
         actions.push(Action::TrashPath { repo: repo.id, path: entry.path.clone() });
     }
 }

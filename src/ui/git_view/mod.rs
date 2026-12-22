@@ -4,7 +4,7 @@
 //! none of its own.
 
 mod branch_button;
-mod colors;
+pub(super) mod colors;
 mod commit_box;
 mod commit_fields;
 mod commit_menu;
@@ -17,7 +17,6 @@ mod file_menu;
 mod file_row;
 mod history_detail;
 mod history_list;
-mod icons;
 mod line_staging;
 mod merge_dialog;
 mod overlays;
@@ -36,6 +35,7 @@ use self::icons::Icon;
 use super::Action;
 use super::design::{TEXT_SECONDARY, on_color};
 use super::dialog_kit::{self, Tone};
+use super::icons;
 use super::workspace::Workspace;
 use crate::git_plus::ops::GitOp;
 use crate::git_view_store::{GitTab, RepoGit};

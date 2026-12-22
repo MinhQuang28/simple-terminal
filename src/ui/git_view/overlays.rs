@@ -124,9 +124,9 @@ fn toast(ui: &mut Ui, area: Rect, repo: &Repo, state: &mut RepoGit, actions: &mu
             ui.separator();
             // An outlined pill in the accent, so "Undo" reads as the action it is.
             let accent = colors::accent(ui);
-            let undo_button = crate::ui::widgets::tinted_text_button(ui, &undo.label, TEXT_BODY, accent, accent);
-            if undo_button.clicked() && state.busy.is_none()
-            {
+            let undo_button =
+                crate::ui::widgets::tinted_text_button(ui, &undo.label, TEXT_BODY, accent, accent);
+            if undo_button.clicked() && state.busy.is_none() {
                 actions.push(Action::Git { repo: repo.id, op: undo.op.clone() });
                 dismiss = true;
             }
