@@ -88,6 +88,8 @@ pub struct StatusLine {
     pub context_percent: Option<f64>,
     /// The model answering, as Claude Code names it, e.g. "Opus 4.1".
     pub model: Option<String>,
+    /// How hard it thinks, by the name `/effort` takes, e.g. "high".
+    pub effort: Option<String>,
     /// Unix seconds.
     pub reported_at: u64,
 }
@@ -113,6 +115,7 @@ impl StatusLine {
             others,
             context_percent: json["context_window"]["used_percentage"].as_f64(),
             model: json["model"]["display_name"].as_str().map(str::to_owned),
+            effort: json["effort"]["level"].as_str().map(str::to_owned),
             reported_at,
         };
         // Antigravity reports its limits as a quota.
@@ -226,7 +229,7 @@ mod tests {
     fn parses_limits_and_context() {
         let json: Value = serde_json::from_str(
             r#"{"rate_limits":{"five_hour":{"used_percentage":15,"resets_at":200},"seven_day":{"used_percentage":2.5,"resets_at":900}},
-                "context_window":{"used_percentage":4},"model":{"id":"claude-x","display_name":"Opus"}}"#,
+                "context_window":{"used_percentage":4},"model":{"id":"claude-x","display_name":"Opus"},"effort":{"level":"high"}}"#,
         )
         .unwrap();
         let status = StatusLine::parse(&json, 100);
@@ -234,6 +237,7 @@ mod tests {
         assert_eq!(status.seven_day.map(|l| l.used_percent), Some(2.5));
         assert_eq!(status.context_percent, Some(4.0));
         assert_eq!(status.model.as_deref(), Some("Opus"));
+        assert_eq!(status.effort.as_deref(), Some("high"));
         assert!(status.has_limits());
         assert!(!StatusLine::parse(&json!({}), 100).has_limits());
     }

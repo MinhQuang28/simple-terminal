@@ -16,13 +16,17 @@ pub struct ModelOption {
     pub value: String,
     /// The name Claude Code shows for it: "Opus 5.5".
     pub name: String,
+    /// The levels `/effort` takes with it, lowest first; empty when it has none.
+    pub efforts: Vec<String>,
 }
 
 /// The models in an `initialize` answer; empty when it lists none.
 pub fn parse(response: &Value) -> Vec<ModelOption> {
     let model = |entry: &Value| {
         let text = |key: &str| entry[key].as_str().map(str::to_string);
-        Some(ModelOption { value: text("value")?, name: text("displayName")? })
+        let levels = entry["supportedEffortLevels"].as_array().into_iter().flatten();
+        let efforts = levels.filter_map(|level| level.as_str().map(str::to_string)).collect();
+        Some(ModelOption { value: text("value")?, name: text("displayName")?, efforts })
     };
     response["models"].as_array().into_iter().flatten().filter_map(model).collect()
 }
@@ -57,13 +61,15 @@ mod tests {
     #[test]
     fn reads_the_models_claude_lists() {
         let answer = serde_json::json!({"models": [
-            {"value": "opus", "displayName": "Opus 5.5", "resolvedModel": "claude-opus-5-5"},
+            {"value": "opus", "displayName": "Opus 5.5", "supportedEffortLevels": ["low", "high"]},
             {"value": "broken"},
             {"value": "claude-haiku-4-5", "displayName": "Haiku 4.5"},
         ]});
         let names: Vec<_> = parse(&answer).into_iter().map(|m| (m.value, m.name)).collect();
         let expected = [("opus".into(), "Opus 5.5".into()), ("claude-haiku-4-5".into(), "Haiku 4.5".into())];
         assert_eq!(names, expected);
+        let efforts: Vec<_> = parse(&answer).into_iter().map(|m| m.efforts).collect();
+        assert_eq!(efforts, [vec!["low".to_string(), "high".into()], vec![]]);
         assert!(parse(&serde_json::json!({"rate_limits": {}})).is_empty());
     }
 }

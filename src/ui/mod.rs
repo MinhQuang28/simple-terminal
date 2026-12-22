@@ -335,6 +335,8 @@ pub enum Action {
     RefreshUsage,
     /// Switches the active Claude Code pane to this model, by the value `/model` takes.
     SetAgentModel(String),
+    /// Sets how hard the active Claude Code pane thinks, by the level `/effort` takes.
+    SetAgentEffort(String),
     /// Opens `gh pr create` in the browser for the repo's branch.
     CreatePullRequest(Uuid),
     /// Sends the failing CI logs of the repo's pull request to its Claude pane.

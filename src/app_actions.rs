@@ -436,11 +436,11 @@ impl RepodeckApp {
                 return;
             }
             Action::SetAgentModel(model) => {
-                // Typed as the user would: Claude Code's own command switches the session.
-                if let Some(session) = self.active_pane_id().and_then(|id| self.pool.get_mut(id)) {
-                    session.paste(&format!("/model {model}"));
-                    session.send_input(b"\r".to_vec());
-                }
+                self.run_agent_command(&format!("/model {model}"));
+                return;
+            }
+            Action::SetAgentEffort(level) => {
+                self.run_agent_command(&format!("/effort {level}"));
                 return;
             }
             Action::OpenUrl(url) => {
@@ -618,6 +618,14 @@ impl RepodeckApp {
             .selected_repo_mut()
             .and_then(|r| r.active_tab_mut())
             .and_then(|t| if t.is_document() { Some(t.id) } else { t.active_pane });
+    }
+
+    /// Types one of Claude Code's own commands into the active pane, as the user would.
+    fn run_agent_command(&mut self, command: &str) {
+        if let Some(session) = self.active_pane_id().and_then(|id| self.pool.get_mut(id)) {
+            session.paste(command);
+            session.send_input(b"\r".to_vec());
+        }
     }
 
     /// Kills sessions of removed panes and clears selections that no longer exist.

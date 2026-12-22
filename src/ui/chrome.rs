@@ -179,6 +179,8 @@ fn search_icon(ui: &mut Ui) -> Response {
 pub struct AgentInfo<'a> {
     /// The model answering, once Claude Code has reported it.
     pub model: Option<&'a str>,
+    /// Its effort level, which only Claude Code reports.
+    pub effort: Option<&'a str>,
     /// Share of the context window in use, 0 to 100.
     pub context: Option<f64>,
     /// Models the session can be switched to.
@@ -242,7 +244,7 @@ pub fn status_bar(
                 if let Some(model) = agent.model {
                     ui.add_space(4.0);
                     if agent.switchable {
-                        model_menu::show(ui, model, agent.models, actions);
+                        model_menu::show(ui, model, agent.effort, agent.models, actions);
                     } else {
                         ui.label(RichText::new(format!("✦ {model}")).size(TEXT_SECONDARY).color(muted(ui)));
                     }

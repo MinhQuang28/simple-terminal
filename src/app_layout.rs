@@ -43,6 +43,7 @@ impl RepodeckApp {
         let agent = chrome::AgentInfo {
             switchable: other_agent.is_none(),
             model: agent_status.as_ref().and_then(|s| s.model.as_deref()),
+            effort: agent_status.as_ref().and_then(|s| s.effort.as_deref()),
             context: agent_status.as_ref().and_then(|s| s.context_percent),
             models: &models,
         };
