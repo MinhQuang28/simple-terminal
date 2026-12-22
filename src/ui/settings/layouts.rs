@@ -1,4 +1,4 @@
-//! Saved tab layouts on the Agents page: each with its shape, name and what it opens.
+//! Saved tab layouts on the Presets & layouts page: each with its shape, name and what it opens.
 
 use eframe::egui::{Align, Layout, RichText, Ui, vec2};
 

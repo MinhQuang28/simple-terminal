@@ -1,7 +1,7 @@
-use eframe::egui::{TextEdit, Ui};
+use eframe::egui::Ui;
 
-use super::controls::{card, section_label, segmented, toggle};
-use super::fields::number_field;
+use super::controls::{card, section_label, segmented};
+use super::fields::{number_field, text_field};
 use crate::model::{CursorShape, Settings};
 
 pub fn show(ui: &mut Ui, settings: &mut Settings) {
@@ -18,51 +18,39 @@ pub fn show(ui: &mut Ui, settings: &mut Settings) {
                 ],
             );
         });
-        card.row("Blinking cursor", "Blink the cursor while a terminal pane is focused.", |ui| {
-            toggle(ui, &mut settings.cursor_blink);
-        });
+        card.switch(
+            "Blinking cursor",
+            "Blink the cursor while a terminal pane is focused.",
+            &mut settings.cursor_blink,
+        );
     });
 
-    section_label(ui, "Behaviour");
+    section_label(ui, "Scrolling and input");
     card(ui, |card| {
         card.row("Scrollback lines", "History kept per pane; applies to open panes too.", |ui| {
             number_field(ui, &mut settings.scrollback_lines, 500..=200_000, 1000.0, "");
         });
-        card.row("Option as Meta", "Send ⌥+key as Esc-prefixed keys for Emacs-style line editing.", |ui| {
-            toggle(ui, &mut settings.option_as_meta);
-        });
-        card.row("Copy on select", "Selected text goes to the clipboard as soon as you release.", |ui| {
-            toggle(ui, &mut settings.copy_on_select);
-        });
+        card.switch(
+            "Copy on select",
+            "Copy selected text as soon as you release.",
+            &mut settings.copy_on_select,
+        );
+        card.switch(
+            "Option as Meta",
+            "Send ⌥+key as Esc-prefixed keys, as Emacs expects.",
+            &mut settings.option_as_meta,
+        );
     });
 
-    section_label(ui, "Shell");
+    section_label(ui, "Panes and shell");
     card(ui, |card| {
-        card.row("Shell program", "Started as a login shell. Leave empty to use $SHELL.", |ui| {
-            ui.add(TextEdit::singleline(&mut settings.shell).hint_text("$SHELL").desired_width(260.0));
+        card.switch(
+            "Dim inactive panes",
+            "In a split tab, fade the panes you are not typing in.",
+            &mut settings.dim_inactive_panes,
+        );
+        card.row("Shell program", "Started as a login shell. Empty uses $SHELL.", |ui| {
+            text_field(ui, &mut settings.shell, "$SHELL", 280.0, true);
         });
-    });
-
-    section_label(ui, "Editor");
-    card(ui, |card| {
-        card.row(
-            "Word wrap",
-            "Wrap long lines in the built-in editor instead of scrolling sideways.",
-            |ui| {
-                toggle(ui, &mut settings.editor_word_wrap);
-            },
-        );
-        card.row(
-            "Open ⌘-clicked files with",
-            "Also ⌘⏎ in a file tab. A shell command using {path}, {line} and {col}; empty uses VS Code when installed, otherwise the built-in editor.",
-            |ui| {
-                ui.add(
-                    TextEdit::singleline(&mut settings.external_editor)
-                        .hint_text("code -g {path}:{line}:{col}")
-                        .code_editor()
-                        .desired_width(260.0),
-                );
-            },
-        );
     });
 }

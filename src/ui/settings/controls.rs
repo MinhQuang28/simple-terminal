@@ -7,10 +7,13 @@ use crate::ui::design::{RADIUS_ROW, TEXT_BODY, TEXT_CAPTION, TEXT_SECONDARY};
 use crate::ui::widgets::muted;
 
 /// Space above and below each row's content.
-const ROW_PADDING_Y: f32 = 14.0;
+const ROW_PADDING_Y: f32 = 10.0;
 /// Height of the band a row's title shares with its control, so a switch, a field or a segmented
 /// group all sit level with the title's line whatever the description below does.
 const CONTROL_BAND: f32 = 32.0;
+/// Part of a row's width kept for its control, and for a switch.
+const CONTROL_SHARE: f32 = 0.45;
+const SWITCH_SHARE: f32 = 0.15;
 const SEGMENT_WIDTH: f32 = 64.0;
 const SEGMENT_HEIGHT: f32 = 26.0;
 /// Space between a segment's label and its edges.
@@ -36,20 +39,34 @@ pub struct Card<'a> {
 impl Card<'_> {
     /// A row with a title and description on the left and `control` on the right.
     pub fn row(&mut self, title: &str, description: &str, control: impl FnOnce(&mut Ui)) {
-        self.row_with(title, description, false, control);
+        self.row_with(title, description, false, CONTROL_SHARE, control);
+    }
+
+    /// A row switching `on`; a switch being small, the description gets nearly the whole width.
+    pub fn switch(&mut self, title: &str, description: &str, on: &mut bool) {
+        self.row_with(title, description, false, SWITCH_SHARE, |ui| {
+            toggle(ui, on);
+        });
     }
 
     /// [`Card::row`] whose description is a warning, in the theme's red.
     pub fn row_warning(&mut self, title: &str, warning: &str, control: impl FnOnce(&mut Ui)) {
-        self.row_with(title, warning, true, control);
+        self.row_with(title, warning, true, CONTROL_SHARE, control);
     }
 
-    fn row_with(&mut self, title: &str, description: &str, warning: bool, control: impl FnOnce(&mut Ui)) {
+    fn row_with(
+        &mut self,
+        title: &str,
+        description: &str,
+        warning: bool,
+        control_share: f32,
+        control: impl FnOnce(&mut Ui),
+    ) {
         self.separator();
         let ui = &mut *self.ui;
         ui.add_space(ROW_PADDING_Y);
         ui.horizontal_top(|ui| {
-            let text_width = (ui.available_width() * 0.55).max(220.0);
+            let text_width = (ui.available_width() * (1.0 - control_share)).max(220.0);
             ui.allocate_ui_with_layout(vec2(text_width, 0.0), Layout::top_down(Align::Min), |ui| {
                 ui.allocate_ui_with_layout(
                     vec2(text_width, CONTROL_BAND),

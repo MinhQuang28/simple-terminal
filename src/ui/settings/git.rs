@@ -3,6 +3,7 @@
 use eframe::egui::{TextEdit, Ui};
 
 use super::controls::{card, section_label};
+use super::fields::{picker_visuals, text_field};
 use crate::model::Settings;
 
 pub fn show(ui: &mut Ui, settings: &mut Settings) {
@@ -12,15 +13,12 @@ pub fn show(ui: &mut Ui, settings: &mut Settings) {
             "Summary",
             "Every new commit message starts with this, e.g. \"chore: update code\".",
             |ui| {
-                ui.add(
-                    TextEdit::singleline(&mut settings.commit_summary)
-                        .hint_text("Empty")
-                        .desired_width(300.0),
-                );
+                text_field(ui, &mut settings.commit_summary, "Empty", 280.0, false);
             },
         );
         card.block(|ui| {
             ui.label("Description");
+            picker_visuals(ui);
             ui.add(
                 TextEdit::multiline(&mut settings.commit_description)
                     .hint_text("Empty")

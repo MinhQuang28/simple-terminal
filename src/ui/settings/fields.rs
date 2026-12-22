@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 use eframe::egui::emath::Numeric;
 use eframe::egui::{
     Align, Button, Color32, CornerRadius, Direction, DragValue, Frame, Layout, Margin, Response, RichText,
-    Stroke, Ui, vec2,
+    Stroke, TextEdit, Ui, vec2,
 };
 
 const STEPPER_SIZE: f32 = 26.0;
@@ -90,6 +90,16 @@ pub(super) fn steady_hover(ui: &mut Ui) {
     let widgets = &mut ui.visuals_mut().widgets;
     widgets.hovered.expansion = 0.0;
     widgets.active.expansion = 0.0;
+}
+
+/// A one-line text box with the outline of the other fields, in the monospace font for `code`.
+pub fn text_field(ui: &mut Ui, text: &mut String, hint: &str, width: f32, code: bool) -> Response {
+    ui.scope(|ui| {
+        picker_visuals(ui);
+        let field = TextEdit::singleline(text).hint_text(hint).desired_width(width);
+        ui.add(if code { field.code_editor() } else { field })
+    })
+    .inner
 }
 
 /// Makes a combo box in `ui` look like the number fields: dark well, visible outline.

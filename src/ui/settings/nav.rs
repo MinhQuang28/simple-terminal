@@ -3,19 +3,19 @@ use eframe::egui::{
     pos2, vec2,
 };
 
-use super::{Page, page_icon};
+use super::Page;
 use crate::ui::chrome::window_drag_area;
 use crate::ui::design::{RADIUS_ROW, TEXT_BODY, TEXT_CAPTION};
+use crate::ui::icons;
 use crate::ui::widgets::muted;
 
 const TRAFFIC_LIGHTS_HEIGHT: f32 = 40.0;
 const ITEM_HEIGHT: f32 = 34.0;
 
 const GROUPS: &[(&str, &[Page])] = &[
-    ("General", &[Page::Appearance, Page::Typography, Page::Notifications, Page::Keyboard]),
-    ("Terminal", &[Page::Terminal]),
-    ("Git", &[Page::Git]),
-    ("AI", &[Page::Agents]),
+    ("App", &[Page::General, Page::Appearance, Page::Typography, Page::Keyboard, Page::Notifications]),
+    ("Workspace", &[Page::Terminal, Page::Editor, Page::Git]),
+    ("Agents", &[Page::Agents, Page::Launch]),
 ];
 
 pub fn show(ui: &mut Ui, page: &mut Page, open: &mut bool) {
@@ -83,17 +83,12 @@ fn item(ui: &mut Ui, page: Page, selected: bool) -> bool {
     } else if response.hovered() {
         ui.painter().rect_filled(rect, CornerRadius::same(RADIUS_ROW), visuals.widgets.hovered.weak_bg_fill);
     }
+    let tint = if selected { visuals.strong_text_color() } else { muted(ui) };
     let mut child = ui.new_child(
         UiBuilder::new().max_rect(rect.shrink2(vec2(10.0, 0.0))).layout(Layout::left_to_right(Align::Center)),
     );
     child.spacing_mut().item_spacing.x = 10.0;
-    let (icon_rect, _) = child.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
-    child.scope_builder(
-        UiBuilder::new()
-            .max_rect(icon_rect)
-            .layout(Layout::centered_and_justified(eframe::egui::Direction::LeftToRight)),
-        |ui| page_icon(ui, page, 18.0),
-    );
+    child.add(icons::image(page.icon(), 16.0).tint(tint));
     child.add(Label::new(RichText::new(page.title()).size(TEXT_BODY)).selectable(false));
     response.clicked()
 }

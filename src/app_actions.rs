@@ -207,7 +207,7 @@ impl RepodeckApp {
                     }
                     None => self.report_error(
                         "No external editor",
-                        "Install VS Code, or set a command in Settings → Terminal → Editor.".into(),
+                        "Install VS Code, or set a command in Settings → Editor.".into(),
                     ),
                 }
                 return;

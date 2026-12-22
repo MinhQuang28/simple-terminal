@@ -1,6 +1,6 @@
 use eframe::egui::{RichText, Ui};
 
-use super::controls::{card, section_label, toggle};
+use super::controls::{card, section_label};
 use crate::attention;
 use crate::model::Settings;
 use crate::notification_permission::{self, NotificationPermission, Permission};
@@ -11,17 +11,17 @@ use crate::ui::widgets::muted;
 pub fn show(ui: &mut Ui, settings: &mut Settings, permission: &NotificationPermission) {
     section_label(ui, "System notifications");
     card(ui, |card| {
-        card.row(
+        card.switch(
             "Notifications",
             "Post to Notification Center when a pane you aren't watching needs you: an agent \
              finishes or asks, a long command ends, or a script calls `repodeck notify`.",
-            |ui| {
-                toggle(ui, &mut settings.notifications);
-            },
+            &mut settings.notifications,
         );
-        card.row("Sound", "Play the system alert sound with each notification.", |ui| {
-            toggle(ui, &mut settings.notification_sound);
-        });
+        card.switch(
+            "Sound",
+            "Play the system alert sound with each notification.",
+            &mut settings.notification_sound,
+        );
         card.row("Test", "Posts a notification now, with the settings above.", |ui| {
             if button(ui, "Send test notification", Tone::Secondary).clicked() {
                 attention::notify("Repodeck", "Notifications are working.", settings.notification_sound, None);

@@ -1,11 +1,13 @@
 //! Launch presets: commands offered in each repo's new-tab menu, such as a dev server or a
 //! second agent beside Claude.
 
-use eframe::egui::{Button, RichText, TextEdit, Ui};
+use eframe::egui::{RichText, Ui};
 
 use super::controls::{card, section_label};
+use super::fields::text_field;
 use crate::model::{LaunchPreset, Settings};
-use crate::ui::widgets::muted;
+use crate::ui::dialog_kit::{Tone, button};
+use crate::ui::widgets::{glyph_button, muted};
 
 const NAME_WIDTH: f32 = 130.0;
 const COMMAND_WIDTH: f32 = 240.0;
@@ -16,9 +18,8 @@ pub fn show(ui: &mut Ui, settings: &mut Settings) {
         card.block(|ui| {
             ui.label(
                 RichText::new(
-                    "Shown in each repo's + menu. A terminal preset runs its command in a new shell \
-                     tab; an agent preset starts it as an agent (Codex, OpenCode, Claude with \
-                     flags), with status in the sidebar.",
+                    "Commands to start in a new tab, such as a dev server. Tick Agent for one like Codex, \
+                     so it joins the Agents list.",
                 )
                 .color(muted(ui)),
             );
@@ -27,19 +28,10 @@ pub fn show(ui: &mut Ui, settings: &mut Settings) {
             for (i, preset) in settings.presets.iter_mut().enumerate() {
                 ui.push_id(i, |ui| {
                     ui.horizontal(|ui| {
-                        ui.add(
-                            TextEdit::singleline(&mut preset.name)
-                                .hint_text("Name")
-                                .desired_width(NAME_WIDTH),
-                        );
-                        ui.add(
-                            TextEdit::singleline(&mut preset.command)
-                                .hint_text("npm run dev")
-                                .code_editor()
-                                .desired_width(COMMAND_WIDTH),
-                        );
+                        text_field(ui, &mut preset.name, "Name", NAME_WIDTH, false);
+                        text_field(ui, &mut preset.command, "npm run dev", COMMAND_WIDTH, true);
                         ui.checkbox(&mut preset.agent, "Agent");
-                        if ui.add(Button::new("×").frame(false)).on_hover_text("Remove").clicked() {
+                        if glyph_button(ui, "×").on_hover_text("Remove").clicked() {
                             remove = Some(i);
                         }
                     });
@@ -48,7 +40,7 @@ pub fn show(ui: &mut Ui, settings: &mut Settings) {
             if let Some(i) = remove {
                 settings.presets.remove(i);
             }
-            if ui.button("Add preset").clicked() {
+            if button(ui, "Add preset", Tone::Secondary).clicked() {
                 settings.presets.push(LaunchPreset::default());
             }
         });

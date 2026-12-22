@@ -1,7 +1,9 @@
 mod agent;
 mod appearance;
 mod controls;
-mod fields;
+mod editor;
+pub(super) mod fields;
+mod general;
 mod git;
 mod keyboard;
 mod keyboard_row;
@@ -17,8 +19,8 @@ use eframe::egui::{self, CentralPanel, Frame, Key, Margin, Panel, RichText, Scro
 use crate::font_catalog::FontCatalog;
 use crate::model::Settings;
 use crate::notification_permission::NotificationPermission;
-use crate::ui::claude_icon;
 use crate::ui::design::TEXT_BODY;
+use crate::ui::icons::Icon;
 use crate::ui::widgets::muted;
 
 const CONTENT_MAX_WIDTH: f32 = 760.0;
@@ -26,37 +28,61 @@ const CONTENT_MAX_WIDTH: f32 = 760.0;
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum Page {
     #[default]
+    General,
     Appearance,
     Typography,
-    Notifications,
     Keyboard,
+    Notifications,
     Terminal,
+    Editor,
     Git,
     Agents,
+    Launch,
 }
 
 impl Page {
     fn title(self) -> &'static str {
         match self {
+            Page::General => "General",
             Page::Appearance => "Appearance",
             Page::Typography => "Typography",
-            Page::Notifications => "Notifications",
             Page::Keyboard => "Keyboard",
+            Page::Notifications => "Notifications",
             Page::Terminal => "Terminal",
+            Page::Editor => "Editor",
             Page::Git => "Git",
             Page::Agents => "Agents",
+            Page::Launch => "Presets & layouts",
         }
     }
 
     fn subtitle(self) -> &'static str {
         match self {
-            Page::Appearance => "Theme, colors and the overall look of Repodeck.",
+            Page::General => "What tabs and repositories open with.",
+            Page::Appearance => "Theme and colors.",
             Page::Typography => "Fonts and spacing for terminals, the editor and the app.",
-            Page::Notifications => "System notifications and sounds when a pane needs you.",
             Page::Keyboard => "The keys for each command. + records another key, × removes one.",
-            Page::Terminal => "Cursor and shell behaviour of terminal panes.",
+            Page::Notifications => "System notifications and sounds when a pane needs you.",
+            Page::Terminal => "Cursor, scrolling, panes and shell.",
+            Page::Editor => "The built-in editor, and where ⌘-clicked files open.",
             Page::Git => "How the Git view starts a commit message.",
-            Page::Agents => "Commands Repodeck runs in agent tabs.",
+            Page::Agents => "The agent new sessions start, and how it shows.",
+            Page::Launch => "What each repo's + menu offers besides a terminal and Claude.",
+        }
+    }
+
+    fn icon(self) -> Icon {
+        match self {
+            Page::General => Icon::Settings,
+            Page::Appearance => Icon::Palette,
+            Page::Typography => Icon::Type,
+            Page::Keyboard => Icon::Keyboard,
+            Page::Notifications => Icon::Bell,
+            Page::Terminal => Icon::Terminal,
+            Page::Editor => Icon::Edit,
+            Page::Git => Icon::Branch,
+            Page::Agents => Icon::Agent,
+            Page::Launch => Icon::Layout,
         }
     }
 }
@@ -107,13 +133,19 @@ pub fn show(
                     ui.add_space(40.0);
                     page_header(ui, *page);
                     match page {
+                        Page::General => general::show(ui, settings),
                         Page::Appearance => appearance::show(ui, settings),
                         Page::Typography => typography::show(ui, settings, fonts),
                         Page::Notifications => notifications::show(ui, settings, permission),
                         Page::Keyboard => keyboard::show(ui),
                         Page::Terminal => terminal::show(ui, settings),
+                        Page::Editor => editor::show(ui, settings),
                         Page::Git => git::show(ui, settings),
                         Page::Agents => agent::show(ui, settings),
+                        Page::Launch => {
+                            presets::show(ui, settings);
+                            layouts::show(ui, settings);
+                        }
                     }
                     ui.add_space(40.0);
                 });
@@ -136,26 +168,7 @@ pub fn recording_key(ctx: &egui::Context) -> bool {
 }
 
 fn page_header(ui: &mut Ui, page: Page) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        page_icon(ui, page, 22.0);
-        ui.label(RichText::new(page.title()).size(24.0).strong().color(ui.visuals().strong_text_color()));
-    });
+    ui.label(RichText::new(page.title()).size(24.0).strong().color(ui.visuals().strong_text_color()));
     ui.add_space(4.0);
     ui.label(RichText::new(page.subtitle()).size(TEXT_BODY).color(muted(ui)));
-}
-
-/// Small glyph identifying a page in the nav and header.
-fn page_icon(ui: &mut Ui, page: Page, size: f32) {
-    let (glyph, font) = match page {
-        Page::Appearance => ("◐", egui::FontId::proportional(size * 0.8)),
-        Page::Typography => ("Aa", egui::FontId::proportional(size * 0.7)),
-        Page::Notifications => ("🔔", egui::FontId::proportional(size * 0.8)),
-        Page::Keyboard => ("⌘", egui::FontId::proportional(size * 0.8)),
-        Page::Terminal => (">_", egui::FontId::monospace(size * 0.65)),
-        Page::Git => ("±", egui::FontId::proportional(size * 0.8)),
-        Page::Agents => return claude_icon::icon(ui, size * 0.6),
-    };
-    let icon = egui::Label::new(RichText::new(glyph).font(font).color(ui.visuals().text_color()));
-    ui.add(icon.selectable(false));
 }

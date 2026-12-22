@@ -1,11 +1,14 @@
 use eframe::egui::{Align2, CornerRadius, FontId, Response, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
-use super::controls::{card, section_label, segmented};
-use crate::model::{RepoLayout, Settings};
+use super::controls::{card, section_label};
+use crate::model::Settings;
 use crate::theme::{Hex, Theme, presets};
 use crate::ui::design::TEXT_SECONDARY;
+use crate::ui::dialog_kit::{Tone, button};
 
-const CARD_SIZE: [f32; 2] = [164.0, 92.0];
+const CARDS_PER_ROW: f32 = 4.0;
+const CARD_GAP: f32 = 12.0;
+const CARD_HEIGHT: f32 = 92.0;
 const CUSTOM_NAME: &str = "Custom";
 
 pub fn show(ui: &mut Ui, settings: &mut Settings) {
@@ -13,11 +16,12 @@ pub fn show(ui: &mut Ui, settings: &mut Settings) {
     section_label(ui, "Theme");
     card(ui, |card| {
         card.block(|ui| {
+            let width = (ui.available_width() - CARD_GAP * (CARDS_PER_ROW - 1.0)) / CARDS_PER_ROW;
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
+                ui.spacing_mut().item_spacing = vec2(CARD_GAP, CARD_GAP);
                 for preset in presets() {
                     let selected = theme.name == preset.name;
-                    if theme_card(ui, &preset, selected).clicked() {
+                    if theme_card(ui, &preset, width.floor(), selected).clicked() {
                         *theme = preset;
                     }
                 }
@@ -57,28 +61,29 @@ pub fn show(ui: &mut Ui, settings: &mut Settings) {
         theme.name = CUSTOM_NAME.into();
     }
 
-    section_label(ui, "Sidebar");
-    card(ui, |card| {
-        card.row("Repository rows", "Branch under the name in one row, or on a row of its own.", |ui| {
-            let options = [(RepoLayout::Compact, "Compact"), (RepoLayout::Stacked, "Two rows")];
-            segmented(ui, &mut settings.repo_layout, &options);
-        });
-    });
-
     section_label(ui, "Reset");
     card(ui, |card| {
-        let description = "Reset theme, fonts, spacing and cursor. Shell and agent commands are kept.";
-        card.row("Restore defaults", description, |ui| {
-            if ui.button("Restore defaults").clicked() {
-                *settings = Settings {
-                    shell: std::mem::take(&mut settings.shell),
-                    agent_command: std::mem::take(&mut settings.agent_command),
-                    agent_resume_command: std::mem::take(&mut settings.agent_resume_command),
-                    ..Settings::default()
-                };
+        let description = "Theme, fonts, spacing and cursor go back to their defaults. Nothing else changes.";
+        card.row("Reset the look", description, |ui| {
+            if button(ui, "Reset", Tone::Secondary).clicked() {
+                reset_look(settings);
             }
         });
     });
+}
+
+fn reset_look(settings: &mut Settings) {
+    let default = Settings::default();
+    settings.theme = default.theme;
+    settings.font_family = default.font_family;
+    settings.font_size = default.font_size;
+    settings.ui_font_family = default.ui_font_family;
+    settings.ui_font_size = default.ui_font_size;
+    settings.line_height = default.line_height;
+    settings.letter_spacing = default.letter_spacing;
+    settings.padding = default.padding;
+    settings.cursor_shape = default.cursor_shape;
+    settings.cursor_blink = default.cursor_blink;
 }
 
 fn color_button(ui: &mut Ui, color: &mut Hex) -> bool {
@@ -86,8 +91,8 @@ fn color_button(ui: &mut Ui, color: &mut Hex) -> bool {
 }
 
 /// A miniature terminal preview of `theme`, like Warp's theme picker.
-fn theme_card(ui: &mut Ui, theme: &Theme, selected: bool) -> Response {
-    let (rect, response) = ui.allocate_exact_size(CARD_SIZE.into(), Sense::click());
+fn theme_card(ui: &mut Ui, theme: &Theme, width: f32, selected: bool) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(width, CARD_HEIGHT), Sense::click());
     let painter = ui.painter_at(rect);
     let radius = CornerRadius::same(10);
     painter.rect_filled(rect, radius, theme.background.color());
@@ -124,4 +129,24 @@ fn theme_card(ui: &mut Ui, theme: &Theme, selected: bool) -> Response {
     };
     painter.rect_stroke(rect, radius, stroke, StrokeKind::Inside);
     response.on_hover_text(&theme.name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reset_look;
+    use crate::model::{LaunchPreset, Settings};
+
+    #[test]
+    fn resetting_the_look_keeps_everything_else() {
+        let kept = Settings {
+            presets: vec![LaunchPreset { name: "dev".into(), ..Default::default() }],
+            commit_summary: "chore: update code".into(),
+            notifications: false,
+            shell: "/bin/fish".into(),
+            ..Default::default()
+        };
+        let mut settings = Settings { font_size: 20.0, line_height: 1.8, padding: 0.0, ..kept.clone() };
+        reset_look(&mut settings);
+        assert!(settings == kept);
+    }
 }
