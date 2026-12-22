@@ -18,10 +18,10 @@ const WIDTH: f32 = 250.0;
 const ROW_HEIGHT: f32 = 34.0;
 const ICON_SIZE: f32 = 16.0;
 const TEXT: f32 = 14.0;
-const RING_SIZE: f32 = 20.0;
+const RING_SIZE: f32 = 15.0;
 /// Half the plus's width.
-const PLUS_REACH: f32 = 4.5;
-const MORE_WIDTH: f32 = 20.0;
+const PLUS_REACH: f32 = 3.25;
+const MORE_WIDTH: f32 = 18.0;
 
 /// The button and, while open, its popup.
 pub fn show(ui: &mut Ui, state: &AppState, repo: &Repo, actions: &mut Vec<Action>) {
@@ -78,17 +78,17 @@ pub fn show(ui: &mut Ui, state: &AppState, repo: &Repo, actions: &mut Vec<Action
 /// What a click opens, as its icon in a ring with a "+" on its shoulder.
 fn open_button(ui: &mut Ui, program: &Program) -> Response {
     let (rect, response, _) = icon_button_frame(ui, false);
-    let ring = Rect::from_center_size(rect.center() + vec2(-1.5, 1.5), Vec2::splat(RING_SIZE));
+    let ring = Rect::from_center_size(rect.center() + vec2(-1.0, 1.0), Vec2::splat(RING_SIZE));
     let painter = ui.painter();
     let outline = Stroke::new(1.0, design::hairline(ui).gamma_multiply(2.5));
     painter.circle(ring.center(), RING_SIZE / 2.0, program.tile, outline);
     program_icon::glyph(painter, ring.shrink(RING_SIZE * 0.2), program);
     // The plus stands clear of the ring it overlaps.
-    let plus = ring.right_top() + vec2(-1.5, 1.5);
+    let plus = ring.right_top() + vec2(-1.0, 1.0);
     let hovered = ui.visuals().widgets.hovered.weak_bg_fill;
     let behind = if response.hovered() { hovered } else { ui.visuals().extreme_bg_color };
-    painter.circle_filled(plus, PLUS_REACH + 1.5, behind);
-    let stroke = Stroke::new(1.8, ui.visuals().text_color());
+    painter.circle_filled(plus, PLUS_REACH + 1.0, behind);
+    let stroke = Stroke::new(1.4, ui.visuals().text_color());
     painter.hline(plus.x - PLUS_REACH..=plus.x + PLUS_REACH, plus.y, stroke);
     painter.vline(plus.x, plus.y - PLUS_REACH..=plus.y + PLUS_REACH, stroke);
     response.on_hover_cursor(CursorIcon::PointingHand)
