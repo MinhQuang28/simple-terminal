@@ -56,7 +56,7 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
 - **Paste images** straight into a pane; they are saved to a temp file whose path is typed for you, with a thumbnail above the prompt until you send it (click to open). Files copied in Finder or dropped on a pane paste their full path, images among them with a thumbnail too.
 - **Finder integration** — drop folders on the sidebar, or use Finder's Services menu
   ("New Repodeck Terminal at Folder").
-- 20 built-in themes (Repodeck Dark, Slate Bright, One Dark, Dracula, Catppuccin, Tokyo Night, Nord,
+- 21 built-in themes (Repodeck Dark, Warp Dark, Warp Black, Slate Bright, One Dark, Dracula, Catppuccin, Tokyo Night, Nord,
   Gruvbox, Paper Light, Mist Light, GitHub Light…); any installed monospace font for the terminal, and the macOS
   interface font (SF Pro) or any installed font, at its own size, for the interface.
 

@@ -15,25 +15,37 @@ fn theme(name: &str, bg: u32, fg: u32, cursor: u32, selection: u32, ansi: [u32; 
 #[rustfmt::skip]
 pub fn presets() -> Vec<Theme> {
     vec![
-        theme("Repodeck Dark", 0x1b1c20, 0xd8dbe2, 0xe8a87c, 0x3a4a6b, [
-            0x1e2127, 0xe06c75, 0x98c379, 0xd19a66, 0x61afef, 0xc678dd, 0x56b6c2, 0xabb2bf,
-            0x5c6370, 0xf07d86, 0xb5e095, 0xe5c07b, 0x7cc4ff, 0xd792e8, 0x6fd0db, 0xffffff,
+        // Repodeck's own themes share Warp Dark's mix: its hues, each as strong against the background
+        // as it is there, on backgrounds of another depth or warmth. Hints stay readable on all of them.
+        theme("Repodeck Dark", 0x1b1c1f, 0xc6cad3, 0x718be1, 0x2d3342, [
+            0x2a2b30, 0xe25f68, 0x72ca82, 0xdfb45a, 0x718be1, 0xb88fe4, 0x61c4ce, 0xc6cad3,
+            0x81848d, 0xf17d84, 0x8ad998, 0xe6c671, 0x8ca0e8, 0xc8a5e9, 0x80d4dd, 0xeceef3,
+        ]),
+        // Warp's palette with Slate Soft's text: soft grey, and a bright white that isn't pure.
+        theme("Warp Dark", 0x27282b, 0xb9bec9, 0x7c97ee, 0x3b3f4b, [
+            0x27282b, 0xef6b73, 0x7fd88f, 0xedc268, 0x7c97ee, 0xc59bf2, 0x6fd1dc, 0xb9bec9,
+            0x6d6d71, 0xff8a90, 0x98e8a6, 0xf5d47f, 0x98adf5, 0xd6b3f7, 0x8ee3ec, 0xe4e7ed,
+        ]),
+        // Warp Dark on a near-black background, for a dark room or an OLED display.
+        theme("Warp Black", 0x111214, 0xbcc1cb, 0x6a84d9, 0x232836, [
+            0x232428, 0xda5861, 0x69c27a, 0xd6ab51, 0x6a84d9, 0xb087dc, 0x58bbc5, 0xbcc1cb,
+            0x7a7e87, 0xe8767c, 0x80d08f, 0xddbd68, 0x8499df, 0xc09de0, 0x77cbd4, 0xe4e7ed,
         ]),
         // Soft grey text on blue-grey slate: nothing in it is pure white, bright white included.
-        theme("Slate Soft", 0x21252e, 0xb9bec9, 0xc9cdd6, 0x34415a, [
-            0x1b1e25, 0xe06c75, 0x7fc98a, 0xe0b060, 0x5aa8f0, 0xb994e6, 0x5fbfc9, 0xb9bec9,
-            0x5a6170, 0xee8089, 0x98d9a2, 0xf0c674, 0x7dbcf5, 0xcbaaf0, 0x7dd3dc, 0xe4e7ed,
+        theme("Slate Soft", 0x21252e, 0xb9bec9, 0x7994ea, 0x373d4c, [
+            0x1b1e25, 0xeb6870, 0x7cd48c, 0xe9be64, 0x7994ea, 0xc197ee, 0x6bcdd8, 0xb9bec9,
+            0x888c97, 0xfb878d, 0x94e4a2, 0xf1d07b, 0x95aaf1, 0xd2aff3, 0x8adee7, 0xe4e7ed,
         ]),
         // Slate Soft lifted a few steps: a lighter background and clearer text, hints included.
-        theme("Slate Bright", 0x303742, 0xe4e8ef, 0xf0b48a, 0x4a5d80, [
-            0x232831, 0xf2919a, 0x9fdca8, 0xf0cb80, 0x86c0f8, 0xcfb3f5, 0x86d6e0, 0xd3d8e1,
-            0x9ea7b7, 0xf7a6ad, 0xb3e6ba, 0xf6d899, 0xa0cefa, 0xdcc6f8, 0xa0e2ea, 0xeaedf3,
+        theme("Slate Bright", 0x303742, 0xdde1e9, 0x8da9ff, 0x494f60, [
+            0x232831, 0xff7f85, 0x94eda3, 0xffd788, 0x8da9ff, 0xd6b0ff, 0x84e5f1, 0xdde1e9,
+            0x9da0a8, 0xfea9ab, 0xaeffbb, 0xffecbc, 0xaec1ff, 0xe5cbff, 0xb2f7fe, 0xeaedf3,
         ]),
-        // For long hours of reading: warm grey on a warm dark background, with hues of one even,
-        // muted brightness. Text stays between readable and glaring, see the test below.
-        theme("Calm Dark", 0x252220, 0xcac5bc, 0xdeac7d, 0x3c4958, [
-            0x35322f, 0xdf8a84, 0x8fc090, 0xd7ba7d, 0x80b0de, 0xc59bce, 0x7dc2c6, 0xcac5bc,
-            0x918d86, 0xe79994, 0x9fcba0, 0xe2c791, 0x91bce7, 0xcfaad8, 0x90ced1, 0xd8d4cc,
+        // For long hours of reading: warm grey on a warm dark background, with the hues muted. Text
+        // stays between readable and glaring, see the test below.
+        theme("Calm Dark", 0x252220, 0xcac5bc, 0x7c93d7, 0x343a49, [
+            0x35322f, 0xd97075, 0x89cd94, 0xdebd78, 0x7c93d7, 0xba99de, 0x7dc8d0, 0xcac5bc,
+            0x8f8a81, 0xea8d90, 0x9fdda9, 0xe7ce8c, 0x96a7e1, 0xcbb0e5, 0x98d9e0, 0xd8d4cc,
         ]),
         // Three published palettes made for long reading: muted hues on a soft dark background.
         // Sources: sainnhe/everforest (hard), sainnhe/gruvbox-material (medium), rebelot/kanagawa.nvim.
@@ -48,11 +60,6 @@ pub fn presets() -> Vec<Theme> {
         theme("Kanagawa Dragon", 0x181616, 0xc5c9c5, 0xc8c093, 0x2d4f67, [
             0x0d0c0c, 0xc4746e, 0x8a9a7b, 0xc4b28a, 0x8ba4b0, 0xa292a3, 0x8ea4a2, 0xc8c093,
             0xa6a69c, 0xe46876, 0x87a987, 0xe6c384, 0x7fb4ca, 0x938aa9, 0x7aa89f, 0xc5c9c5,
-        ]),
-        // Warp's palette with Slate Soft's text: soft grey, and a bright white that isn't pure.
-        theme("Warp Dark", 0x27282b, 0xb9bec9, 0x7c97ee, 0x3b3f4b, [
-            0x27282b, 0xef6b73, 0x7fd88f, 0xedc268, 0x7c97ee, 0xc59bf2, 0x6fd1dc, 0xb9bec9,
-            0x6d6d71, 0xff8a90, 0x98e8a6, 0xf5d47f, 0x98adf5, 0xd6b3f7, 0x8ee3ec, 0xe4e7ed,
         ]),
         // VS Code's Dark+: its editor colours with the terminal palette VS Code ships by default.
         theme("VS Code Dark+", 0x1e1e1e, 0xd4d4d4, 0xaeafad, 0x264f78, [
@@ -87,15 +94,15 @@ pub fn presets() -> Vec<Theme> {
             0x073642, 0xdc322f, 0x859900, 0xb58900, 0x268bd2, 0xd33682, 0x2aa198, 0xeee8d5,
             0x002b36, 0xcb4b16, 0x586e75, 0x657b83, 0x839496, 0x6c71c4, 0x93a1a1, 0xfdf6e3,
         ]),
-        // Light without the glare of white paper: a warm and a cool background, and a palette dark
-        // enough to read on it, whites included.
-        theme("Paper Light", 0xf6f1e7, 0x3b3a36, 0xb4552d, 0xd9dfe6, [
-            0x3b3a36, 0xb3362f, 0x3f7132, 0x8a5a00, 0x2766a8, 0x8b4497, 0x1c7174, 0x66635b,
-            0x716d64, 0xa52a24, 0x346427, 0x7a4f00, 0x1d5896, 0x7c3788, 0x136366, 0x4a4842,
+        // Light without the glare of white paper: a warm and a cool background, and the same hues dark
+        // enough to read on them, whites included.
+        theme("Paper Light", 0xf6f1e7, 0x3b3a36, 0x4960b3, 0xcbd4ec, [
+            0x3b3a36, 0xb73444, 0x1a7334, 0x815f03, 0x4960b3, 0x7c52a4, 0x007079, 0x64625e,
+            0x6e6d69, 0x9b2d3b, 0x12632c, 0x6a5303, 0x40509a, 0x6b448c, 0x015f66, 0x4a4842,
         ]),
-        theme("Mist Light", 0xeef1f5, 0x303846, 0x2563b8, 0xc9d8ee, [
-            0x303846, 0xb8323f, 0x27704a, 0x865600, 0x2563b8, 0x7d47b0, 0x11707f, 0x5b6575,
-            0x667080, 0xa82834, 0x1e633f, 0x764b00, 0x1c559f, 0x6f3aa1, 0x0b6270, 0x434c5a,
+        theme("Mist Light", 0xeef1f5, 0x303846, 0x495fb3, 0xcad3eb, [
+            0x303846, 0xb73443, 0x1a7334, 0x805f02, 0x495fb3, 0x7b52a4, 0x007079, 0x5a6372,
+            0x646e7d, 0x9a2c3a, 0x12622b, 0x6a5201, 0x3f4f98, 0x6b438c, 0x015f66, 0x434c5a,
         ]),
         theme("Solarized Light", 0xfdf6e3, 0x657b83, 0x586e75, 0xeee8d5, [
             0x073642, 0xdc322f, 0x859900, 0xb58900, 0x268bd2, 0xd33682, 0x2aa198, 0xeee8d5,
@@ -112,6 +119,21 @@ pub fn presets() -> Vec<Theme> {
 mod tests {
     use super::*;
     use crate::contrast::{TEXT_MIN, ratio};
+
+    #[test]
+    fn repodecks_own_themes_are_readable_down_to_their_hints() {
+        for name in
+            ["Repodeck Dark", "Warp Black", "Slate Soft", "Slate Bright", "Calm Dark", "Paper Light", "Mist Light"]
+        {
+            let theme = presets().into_iter().find(|t| t.name == name).unwrap();
+            let bg = theme.background.color();
+            assert!(ratio(theme.foreground.color(), theme.selection.color()) >= TEXT_MIN, "{name} selection");
+            for (i, color) in theme.ansi.iter().enumerate().skip(1) {
+                let ratio = ratio(color.color(), bg);
+                assert!(ratio >= TEXT_MIN, "{name} ansi {i}: {ratio}");
+            }
+        }
+    }
 
     #[test]
     fn long_reading_themes_are_neither_faint_nor_glaring() {
