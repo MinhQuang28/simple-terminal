@@ -83,6 +83,7 @@ mod layout_preset;
 mod library;
 mod library_cache;
 mod model;
+mod new_tab;
 mod notification_permission;
 #[cfg(target_os = "macos")]
 mod notification_post;

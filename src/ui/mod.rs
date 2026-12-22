@@ -127,6 +127,11 @@ pub enum Action {
         repo: Uuid,
         kind: PaneKind,
     },
+    /// Opens a tab on what the user picked from the "+" menu, or set the "+" to open.
+    OpenNewTab {
+        repo: Uuid,
+        what: crate::new_tab::NewTab,
+    },
     /// Opens a tab running `Settings::presets[preset]`.
     RunPreset {
         repo: Uuid,

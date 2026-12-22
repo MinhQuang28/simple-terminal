@@ -14,7 +14,7 @@ use super::repo_indicators::busy_mark;
 use super::sidebar_rows::repo_block;
 use super::widgets::{glyph_button, icon_button, menu_icon, muted, right_aligned, row_hovered, row_sized};
 use crate::agent_events::AgentStatus;
-use crate::agent_launch::Agent;
+use crate::agent_launch::{Agent, agent_of};
 use crate::file_drag::FileDrag;
 use crate::git_watcher::GitWatcher;
 use crate::model::{AppState, PaneKind, Project, Repo, Tab, now_secs};
@@ -268,7 +268,9 @@ pub fn tab_program(tab: &Tab, pool: &SessionPool) -> &'static Program {
 
 /// Which agent the tab runs; Claude until its pane has started.
 pub fn tab_agent(tab: &Tab, pool: &SessionPool) -> Agent {
-    tab.panes.iter().filter_map(|p| pool.get(p.id)).find_map(|s| s.agent_kind()).unwrap_or(Agent::Claude)
+    let started = || tab.panes.iter().find_map(|p| agent_of(p.command.as_deref()?));
+    let live = tab.panes.iter().filter_map(|p| pool.get(p.id)).find_map(|s| s.agent_kind());
+    live.or_else(started).unwrap_or(Agent::Claude)
 }
 
 /// Whether an agent in the tab reports it is working, or a pane is producing output the user

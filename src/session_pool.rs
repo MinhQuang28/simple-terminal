@@ -11,6 +11,7 @@ use crate::agent_launch::{with_first_prompt, with_hooks};
 use crate::claude_history::{has_transcript, is_session_id};
 use crate::claude_status_line::StatusLine;
 use crate::model::{Pane, PaneKind, Settings};
+use crate::new_tab;
 use crate::terminal::{Launch, Presence, RepaintGate, SessionConfig, TerminalSession};
 
 /// Live terminal sessions keyed by pane id, spawned on first display.
@@ -62,8 +63,13 @@ impl SessionPool {
             let command = match (&pane.kind, resume) {
                 (PaneKind::Shell, _) => self.startup.get(&id).or(pane.command.as_ref()).cloned(),
                 (PaneKind::Agent, Some(command)) => Some(command),
-                // A preset's agent starts afresh on restore too: only Claude's resume is known.
-                (PaneKind::Agent, None) if pane.command.is_some() => pane.command.clone(),
+                // A preset's own flags start afresh on restore too: only a bare agent's way back
+                // is known.
+                (PaneKind::Agent, None) if pane.command.is_some() => {
+                    let command = pane.command.as_deref().unwrap_or_default();
+                    let resume = new_tab::resume_command(command).filter(|_| !self.fresh.contains(&id));
+                    Some(resume.unwrap_or(command).to_string())
+                }
                 (PaneKind::Agent, None) if self.fresh.contains(&id) => Some(settings.agent_command.clone()),
                 (PaneKind::Agent, None) => Some(settings.agent_resume_command.clone()),
             };

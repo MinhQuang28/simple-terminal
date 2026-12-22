@@ -3,34 +3,27 @@ use eframe::egui::{ComboBox, Ui};
 use super::controls::{card, section_label, segmented};
 use super::fields::{picker_visuals, text_field};
 use crate::model::{AgentRenderer, Settings};
+use crate::new_tab::{AGENTS, known_agent};
 
 const COMMAND_WIDTH: f32 = 280.0;
 const PROVIDER_WIDTH: f32 = 160.0;
-/// Agents offered as the provider: (name, new session command, restored session command). The
-/// new session command is the program alone, which is what a session's provider is told by.
-const PROVIDERS: &[(&str, &str, &str)] = &[
-    ("Claude", "claude", "claude --continue || claude"),
-    ("Codex", "codex", "codex resume --last || codex"),
-    // With no session to continue OpenCode opens a new one itself.
-    ("OpenCode", "opencode", "opencode --continue"),
-    ("Antigravity", "agy", "agy --continue || agy"),
-];
 
 pub fn show(ui: &mut Ui, settings: &mut Settings) {
     section_label(ui, "Default agent");
     card(ui, |card| {
         card.row("Provider", "Choosing one fills in the two commands below.", |ui| {
-            let first = settings.agent_command.split_whitespace().next().unwrap_or_default();
-            let current = PROVIDERS.iter().find(|(_, program, _)| *program == first).map(|(name, ..)| *name);
+            let current = known_agent(&settings.agent_command);
             picker_visuals(ui);
             ComboBox::from_id_salt("agent-provider")
-                .selected_text(current.unwrap_or("Custom"))
+                .selected_text(current.map_or("Custom", |agent| agent.name))
                 .width(PROVIDER_WIDTH)
                 .show_ui(ui, |ui| {
-                    for (name, start, resume) in PROVIDERS {
-                        if ui.selectable_label(current == Some(*name), *name).clicked() {
-                            settings.agent_command = (*start).into();
-                            settings.agent_resume_command = (*resume).into();
+                    for agent in AGENTS {
+                        // One without hooks has nothing to report or resume by.
+                        let Some(resume) = agent.resume else { continue };
+                        if ui.selectable_label(current == Some(agent), agent.name).clicked() {
+                            settings.agent_command = agent.program.into();
+                            settings.agent_resume_command = resume.into();
                         }
                     }
                 });

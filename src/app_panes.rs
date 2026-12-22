@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 use crate::app::RepodeckApp;
 use crate::model::{PaneKind, Tab};
+use crate::new_tab::KnownAgent;
 use crate::ui::Action;
 use crate::ui::dialogs::Dialog;
 
@@ -100,6 +101,14 @@ impl RepodeckApp {
         let kind = if preset.agent { PaneKind::Agent } else { PaneKind::Shell };
         if let Some(pane) = self.new_tab(repo, kind, None) {
             self.set_pane_command(pane, command);
+        }
+    }
+
+    /// Opens a tab in `repo` running an agent other than the default one.
+    pub(crate) fn open_agent(&mut self, repo: Uuid, agent: &KnownAgent) {
+        let kind = if agent.resume.is_some() { PaneKind::Agent } else { PaneKind::Shell };
+        if let Some(pane) = self.new_tab(repo, kind, None) {
+            self.set_pane_command(pane, agent.program.into());
         }
     }
 

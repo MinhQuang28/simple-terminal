@@ -120,6 +120,8 @@ pub struct TerminalSession {
     pub(super) agent: Option<AgentEvents>,
     /// Which agent the pane was started with, for its icon and label.
     agent_kind: Option<agent_launch::Agent>,
+    /// The command a terminal pane was started with, until it leaves its shell at a prompt.
+    pub(super) started_with: Option<String>,
     status_change: Option<(AgentStatus, String)>,
     /// The agent status last seen and since when, for how long it has been in it.
     status_seen: (Option<AgentStatus>, Instant),
@@ -279,6 +281,10 @@ impl TerminalSession {
             agent,
             agent_kind: match launch {
                 Launch::Agent(command) => agent_launch::agent_of(command),
+                _ => None,
+            },
+            started_with: match launch {
+                Launch::Command(command) => Some(command.to_string()),
                 _ => None,
             },
             status_change: None,
@@ -552,6 +558,7 @@ impl TerminalSession {
                 term.grid().history_size() + term.grid().cursor.point.line.0.max(0) as usize
             });
             if prompted {
+                self.started_with = None;
                 self.program.prompt_started();
                 if let Some(agent) = &mut self.agent {
                     agent.note_shell_prompt();

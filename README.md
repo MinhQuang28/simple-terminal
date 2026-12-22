@@ -25,8 +25,11 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
   fuzzy-finds any file in the repo.
 - **Rearrange panes** — ⌃⇧⌘ + arrow swaps the active pane with its neighbour. ⌘T opens a terminal
   in the active pane's folder.
+- **New-tab button** — its icon shows what a click opens; the chevron beside it lists Claude Code,
+  Codex, Antigravity, OpenCode, Hermes, a terminal, your presets and layouts. Settings → General sets
+  what the button and ⌘T open.
 - **Launch presets** (Settings → Presets & layouts) — commands such as `npm run dev` or `codex` in each repo's
-  **+** menu, run in a terminal or as an agent with status. A terminal preset's command runs
+  new-tab menu, run in a terminal or as an agent with status. A terminal preset's command runs
   again when the pane is restored or restarted.
 - **Saved layouts** — "Save layout…" in a tab's menu keeps its splits and what each pane runs
   (e.g. dev server | agent / shell); open it again from any repo's **+** menu or the palette, or
@@ -329,6 +332,7 @@ script/package-release.sh --publish
 | `src/editor/`                  | File editor and Markdown preview                                 |
 | `src/agent_events.rs`          | Hook event parsing and agent status                              |
 | `src/agent_launch.rs`          | Per-agent hook injection (Claude, Codex, OpenCode)               |
+| `src/new_tab.rs`               | What a new tab can open, and the agents known by name            |
 | `src/codex_launch.rs`          | `repodeck run-codex`: starts Codex with pre-trusted hooks        |
 | `src/claude_status_line.rs`    | Subscription limits from Claude Code's status line               |
 | `src/claude_history.rs`        | Past Claude conversations per repo                               |

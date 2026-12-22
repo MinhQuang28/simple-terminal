@@ -8,8 +8,12 @@ use crate::programs::Program;
 /// Paints `program`'s tile and icon filling `rect`.
 pub fn paint(painter: &Painter, rect: Rect, program: &Program) {
     painter.rect_filled(rect, rect.height() * 0.24, program.tile);
+    glyph(painter, rect.shrink(rect.height() * 0.17), program);
+}
+
+/// Paints `program`'s icon alone, filling `inner`.
+pub fn glyph(painter: &Painter, inner: Rect, program: &Program) {
     let Some(svg) = program.icon else { return };
-    let inner = rect.shrink(rect.height() * 0.17);
     let image = Image::from_bytes(program.uri.clone(), svg);
     // Rasterised at the pixel size it shows at, so small icons stay crisp.
     let size = inner.size() * painter.pixels_per_point();

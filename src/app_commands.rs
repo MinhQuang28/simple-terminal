@@ -4,6 +4,7 @@
 
 use crate::app::RepodeckApp;
 use crate::model::{PaneKind, SplitDir};
+use crate::new_tab::NewTab;
 use crate::pane_layout::Nav;
 use crate::ui::Action;
 use crate::ui::palette::Palette;
@@ -42,8 +43,8 @@ impl RepodeckApp {
                 repo.map(|repo| Action::NewTab { repo, kind: PaneKind::Agent }).into_iter().collect()
             }
             "tab.new" => {
-                let kind = self.state.settings.new_tab;
-                repo.map(|repo| Action::NewTab { repo, kind }).into_iter().collect()
+                let what = NewTab::chosen(&self.state.settings);
+                repo.map(|repo| Action::OpenNewTab { repo, what }).into_iter().collect()
             }
             "tab.close" => vec![Action::CloseActiveTab],
             "pane.zoom" => vec![Action::ToggleZoom],

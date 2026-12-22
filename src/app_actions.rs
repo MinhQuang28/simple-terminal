@@ -12,6 +12,7 @@ use crate::external_editor;
 use crate::finder_service::FolderRequest;
 use crate::library;
 use crate::model::{PaneKind, Repo, SidePanel, Tab};
+use crate::new_tab::NewTab;
 use crate::trash;
 use crate::ui::Action;
 use crate::ui::add_project_dialog::AddProject;
@@ -149,6 +150,11 @@ impl RepodeckApp {
                 let cwd = if here { self.active_pane_cwd() } else { None };
                 self.new_tab(repo, kind, cwd);
             }
+            Action::OpenNewTab { repo, what } => match what {
+                NewTab::Terminal => self.apply(Action::NewTab { repo, kind: PaneKind::Shell }, ctx),
+                NewTab::DefaultAgent => self.apply(Action::NewTab { repo, kind: PaneKind::Agent }, ctx),
+                NewTab::Agent(agent) => self.open_agent(repo, agent),
+            },
             Action::RunPreset { repo, preset } => self.run_preset(repo, preset),
             Action::CloseTab { repo, tab } => {
                 let Some(t) = self.state.repo(repo).and_then(|r| r.tabs.iter().find(|t| t.id == tab)) else {

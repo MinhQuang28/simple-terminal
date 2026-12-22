@@ -1,34 +1,53 @@
-//! The tab strip's "+": a popup of what a new tab can run, one row each with its icon and keys.
+//! The tab strip's new-tab button: the icon of what it opens under a "+", and beside it a chevron
+//! for a popup of everything else a new tab can run, one row each with its icon and keys.
 
-use eframe::egui::{Button, Label, RectAlign, RichText, Ui, UiBuilder};
+use eframe::egui::{
+    CursorIcon, Label, Popup, Rect, RectAlign, Response, RichText, Sense, Stroke, Ui, UiBuilder, Vec2, vec2,
+};
 
 use super::Action;
-use super::design::{self, TEXT_SECONDARY, divider};
+use super::chevron;
+use super::design::{self, RADIUS_ROW, TEXT_SECONDARY, divider};
 use super::program_icon;
-use super::widgets::{muted, right_aligned, row_sized};
-use crate::agent_launch::Agent;
-use crate::model::{AppState, PaneKind, Repo};
+use super::widgets::{ICON_BUTTON_SIZE, icon_button_frame, muted, right_aligned, row_sized};
+use crate::model::{AppState, Repo};
+use crate::new_tab::NewTab;
 use crate::programs::{self, Program};
 
-const WIDTH: f32 = 290.0;
+const WIDTH: f32 = 250.0;
 const ROW_HEIGHT: f32 = 34.0;
 const ICON_SIZE: f32 = 16.0;
 const TEXT: f32 = 14.0;
+const RING_SIZE: f32 = 20.0;
+/// Half the plus's width.
+const PLUS_REACH: f32 = 4.5;
+const MORE_WIDTH: f32 = 20.0;
 
-/// The "+" button and, while open, its popup.
+/// The button and, while open, its popup.
 pub fn show(ui: &mut Ui, state: &AppState, repo: &Repo, actions: &mut Vec<Action>) {
-    let button = ui.add(Button::new(RichText::new("+").size(19.0)).frame_when_inactive(false));
+    let settings = &state.settings;
+    let chosen = NewTab::chosen(settings);
+    let name = format!("New {} tab", chosen.label(settings));
+    let tip = crate::keymap_hint::with_hint(&name, "tab.new");
+    if open_button(ui, chosen.icon(settings)).on_hover_text(tip).clicked() {
+        actions.push(Action::OpenNewTab { repo: repo.id, what: chosen });
+    }
+    let button = more_button(ui).on_hover_text("Open something else");
     let before = actions.len();
     design::menu(ui, &button, WIDTH, RectAlign::BOTTOM_START, |ui| {
-        let claude = programs::agent(Agent::Claude);
-        let new_tab = |kind| Action::NewTab { repo: repo.id, kind };
-        // The kind the new-tab key opens shows that key; Claude Code otherwise has its own.
-        let keys = |kind, own| if state.settings.new_tab == kind { "tab.new" } else { own };
-        if row(ui, claude, "Claude Code", keys(PaneKind::Agent, "tab.new_agent")) {
-            actions.push(new_tab(PaneKind::Agent));
-        }
-        if row(ui, claude, "Claude Code in a worktree", "tab.new_agent_worktree") {
-            actions.push(Action::NewWorktreeAgent(repo.id));
+        for what in NewTab::all(settings) {
+            // What the new-tab key opens shows that key; the default agent otherwise has its own.
+            let keys = match what {
+                _ if what == chosen => "tab.new",
+                NewTab::DefaultAgent => "tab.new_agent",
+                _ => "",
+            };
+            if what == NewTab::Terminal {
+                divider(ui);
+            }
+            if row(ui, what.icon(settings), &what.label(settings), keys) {
+                actions.push(Action::OpenNewTab { repo: repo.id, what });
+            }
         }
         let presets = state.settings.presets.iter().enumerate();
         for (i, (preset, p)) in presets.filter(|(_, p)| !p.command.trim().is_empty()).enumerate() {
@@ -49,15 +68,43 @@ pub fn show(ui: &mut Ui, state: &AppState, repo: &Repo, actions: &mut Vec<Action
                 actions.push(Action::OpenLayout { repo: repo.id, index });
             }
         }
-        divider(ui);
-        if row(ui, programs::shell(), "Terminal", keys(PaneKind::Shell, "")) {
-            actions.push(new_tab(PaneKind::Shell));
-        }
         // Picking a row is done with the menu.
         if actions.len() > before {
             ui.close();
         }
     });
+}
+
+/// What a click opens, as its icon in a ring with a "+" on its shoulder.
+fn open_button(ui: &mut Ui, program: &Program) -> Response {
+    let (rect, response, _) = icon_button_frame(ui, false);
+    let ring = Rect::from_center_size(rect.center() + vec2(-1.5, 1.5), Vec2::splat(RING_SIZE));
+    let painter = ui.painter();
+    let outline = Stroke::new(1.0, design::hairline(ui).gamma_multiply(2.5));
+    painter.circle(ring.center(), RING_SIZE / 2.0, program.tile, outline);
+    program_icon::glyph(painter, ring.shrink(RING_SIZE * 0.2), program);
+    // The plus stands clear of the ring it overlaps.
+    let plus = ring.right_top() + vec2(-1.5, 1.5);
+    let hovered = ui.visuals().widgets.hovered.weak_bg_fill;
+    let behind = if response.hovered() { hovered } else { ui.visuals().extreme_bg_color };
+    painter.circle_filled(plus, PLUS_REACH + 1.5, behind);
+    let stroke = Stroke::new(1.8, ui.visuals().text_color());
+    painter.hline(plus.x - PLUS_REACH..=plus.x + PLUS_REACH, plus.y, stroke);
+    painter.vline(plus.x, plus.y - PLUS_REACH..=plus.y + PLUS_REACH, stroke);
+    response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+/// The chevron that opens the popup, lit while it is open.
+fn more_button(ui: &mut Ui) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(MORE_WIDTH, ICON_BUTTON_SIZE), Sense::click());
+    let lit = response.hovered() || Popup::is_id_open(ui.ctx(), Popup::default_response_id(&response));
+    if lit {
+        ui.painter().rect_filled(rect, RADIUS_ROW, ui.visuals().widgets.hovered.weak_bg_fill);
+    }
+    design::focus_ring(ui, &response, RADIUS_ROW);
+    let color = if lit { ui.visuals().strong_text_color() } else { muted(ui) };
+    chevron::paint(ui, rect, true, color);
+    response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 /// A row with its icon, label and the keys of `command`; returns whether it was clicked.

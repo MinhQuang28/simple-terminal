@@ -1,17 +1,32 @@
 //! Settings → General: what new tabs and repositories open with, and the sidebar's rows.
 
-use eframe::egui::Ui;
+use eframe::egui::{ComboBox, Ui};
 
 use super::controls::{card, section_label, segmented};
+use super::fields::picker_visuals;
 use crate::model::{PaneKind, RepoLayout, Settings};
+use crate::new_tab::NewTab;
 
+const PICKER_WIDTH: f32 = 160.0;
 const PANE_KINDS: [(PaneKind, &str); 2] = [(PaneKind::Shell, "Terminal"), (PaneKind::Agent, "Claude Code")];
 
 pub fn show(ui: &mut Ui, settings: &mut Settings) {
     section_label(ui, "Opening");
     card(ui, |card| {
-        card.row("New tab", "What the new-tab key starts.", |ui| {
-            segmented(ui, &mut settings.new_tab, &PANE_KINDS);
+        let keys = crate::keymap_hint::with_hint("New tab", "tab.new");
+        card.row(&keys, "What the “+” button and the new-tab key open.", |ui| {
+            let current = NewTab::chosen(settings);
+            picker_visuals(ui);
+            ComboBox::from_id_salt("new-tab").selected_text(current.label(settings)).width(PICKER_WIDTH).show_ui(
+                ui,
+                |ui| {
+                    for what in NewTab::all(settings) {
+                        if ui.selectable_label(what == current, what.label(settings)).clicked() {
+                            what.choose(settings);
+                        }
+                    }
+                },
+            );
         });
         card.row("Repository", "What starts in one with nothing running.", |ui| {
             segmented(ui, &mut settings.repo_opens, &PANE_KINDS);

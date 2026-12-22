@@ -13,9 +13,10 @@ impl TerminalSession {
         self.shell.as_ref()?.cwd.as_deref()
     }
 
-    /// The command the shell is running, if integration is active and one is.
+    /// The command the pane was started with until its shell first prompts, then whatever that
+    /// shell runs, if integration is active and it runs something.
     pub fn running_command(&self) -> Option<&str> {
-        self.shell.as_ref()?.running()
+        self.started_with.as_deref().or_else(|| self.shell.as_ref()?.running())
     }
 
     pub fn last_finished(&self) -> Option<&Finished> {

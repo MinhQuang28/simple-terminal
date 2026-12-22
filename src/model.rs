@@ -118,8 +118,10 @@ pub struct Settings {
     pub repo_layout: RepoLayout,
     /// Reusable prompts shown in the Library panel.
     pub prompts: Vec<Prompt>,
-    /// What the new-tab key opens: a terminal or Claude Code.
+    /// What the "+" button and the new-tab key open: a terminal or an agent; see `NewTab::chosen`.
     pub new_tab: PaneKind,
+    /// Which agent that is, by its program; `None` for the default one.
+    pub new_tab_agent: Option<String>,
     /// What starts in a repo shown with nothing running in it, e.g. the first click on it.
     pub repo_opens: PaneKind,
 }
@@ -158,6 +160,7 @@ impl Default for Settings {
             repo_layout: RepoLayout::default(),
             prompts: Vec::new(),
             new_tab: PaneKind::Shell,
+            new_tab_agent: None,
             repo_opens: PaneKind::Shell,
         }
     }

@@ -27,8 +27,8 @@ use crate::programs::Program;
 use crate::session_pool::SessionPool;
 
 pub const TAB_HEIGHT: f32 = 38.0;
-/// Room kept at the right of the tabs for the "+" and the history button.
-const CONTROLS_WIDTH: f32 = 90.0;
+/// Room kept at the right of the tabs for the new-tab and history buttons.
+const CONTROLS_WIDTH: f32 = 108.0;
 /// How far around the "×" a click still closes the tab.
 const CLOSE_REACH: f32 = 4.0;
 const MAX_TITLE_CHARS: usize = 28;
