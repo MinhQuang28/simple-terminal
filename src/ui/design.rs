@@ -6,7 +6,7 @@ use eframe::egui::{
     Color32, CornerRadius, FontFamily, FontId, Response, RichText, Sense, Stroke, StrokeKind, Ui, vec2,
 };
 
-pub use super::surface::{header, menu, popup, segmented, surface_frame};
+pub use super::surface::{header, header_beside, menu, popup, segmented, surface_frame};
 
 /// The spacing scale, on a 4-point grid. Every gap, margin and padding in the chrome is one of
 /// these, so neighbouring surfaces line up and breathe alike.

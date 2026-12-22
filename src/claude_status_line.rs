@@ -135,12 +135,6 @@ impl StatusLine {
             .chain(self.others.iter().cloned())
             .collect()
     }
-
-    /// The largest share used across windows now.
-    pub fn peak_used(&self) -> f64 {
-        let now = now();
-        self.windows().iter().map(|w| w.limit.used_at(now)).fold(0.0, f64::max)
-    }
 }
 
 fn capitalize(text: &str) -> String {
@@ -254,7 +248,6 @@ mod tests {
         let status = StatusLine::parse(&json, 100);
         let labels: Vec<String> = status.windows().iter().map(Window::label).collect();
         assert_eq!(labels, ["Weekly", "Weekly · Opus"]);
-        assert_eq!(status.peak_used(), 11.0);
     }
 
     #[test]

@@ -86,6 +86,18 @@ fn anchored<R>(
 /// left, and `trailing` (the main action, a close button) laid out from the right edge, centered
 /// on the title block. Both lines truncate to the room `trailing` leaves.
 pub fn header(ui: &mut Ui, title: &str, subtitle: Option<&str>, trailing: impl FnOnce(&mut Ui)) {
+    header_beside(ui, 0.0, |_, _| {}, title, subtitle, trailing);
+}
+
+/// [`header`] with an icon before its text, `icon_size` square and drawn by `paint_icon`.
+pub fn header_beside(
+    ui: &mut Ui,
+    icon_size: f32,
+    paint_icon: impl FnOnce(&Ui, Rect),
+    title: &str,
+    subtitle: Option<&str>,
+    trailing: impl FnOnce(&mut Ui),
+) {
     let title_font = FontId::proportional(TEXT_TITLE);
     let subtitle_font = FontId::proportional(TEXT_SECONDARY);
     let line_gap = 2.0;
@@ -99,7 +111,12 @@ pub fn header(ui: &mut Ui, title: &str, subtitle: Option<&str>, trailing: impl F
     ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = space::S;
         trailing(ui);
-        let rest = ui.available_rect_before_wrap();
+        let mut rest = ui.available_rect_before_wrap();
+        if icon_size > 0.0 {
+            let center = pos2(rest.left() + icon_size / 2.0, rest.center().y);
+            paint_icon(ui, Rect::from_center_size(center, vec2(icon_size, icon_size)));
+            rest.min.x += icon_size + space::M;
+        }
         let top = rest.center().y - block_height / 2.0;
         let block = Rect::from_min_size(pos2(rest.left(), top), vec2(rest.width(), block_height));
         ui.scope_builder(UiBuilder::new().max_rect(block).layout(Layout::top_down(Align::Min)), |ui| {

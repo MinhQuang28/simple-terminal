@@ -2033,6 +2033,7 @@ dependencies = [
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
+ "windows-link",
 ]
 
 [[package]]
@@ -3422,6 +3423,7 @@ dependencies = [
  "egui_extras",
  "env_logger",
  "ignore",
+ "jiff",
  "log",
  "memmap2",
  "notify",

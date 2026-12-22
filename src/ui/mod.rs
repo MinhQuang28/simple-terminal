@@ -62,6 +62,7 @@ pub mod terminal_dock;
 pub mod terminal_search_panel;
 pub mod toast;
 pub mod turn_changes_dialog;
+mod usage_dial;
 mod usage_panel;
 pub(crate) mod widgets;
 pub mod workspace;

@@ -106,7 +106,8 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
   permission prompts without switching panes, also from the system notification when it shows the
   whole request (anything longer opens the pane); a click on a notification goes to its pane; ⌃⌘N jumps to the next pane needing attention.
 - **Subscription usage** — a gauge in the top bar opens a card with your Pro/Max **session and
-  weekly limits** (per-model weekly limits too), how much is left, when each resets, and the active
+  weekly limits** (per-model weekly limits too), how much is left, when each resets, whether it lasts until
+  then at the pace so far (the mark on each bar is an even pace), and the active
   pane's context-window use, taken from Claude Code's own status line JSON. Your own `statusLine`
   command keeps working.
 - **Resume past conversations** — the clock button lists the repo's Claude sessions; pick one to

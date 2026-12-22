@@ -1,28 +1,24 @@
 //! Subscription usage: a pill in the top bar with the share left, which opens a card with a dial
-//! for the tightest limit and one bar per limit window.
+//! for one limit, whether it lasts until its reset, and a row per limit to pick from.
 
-use eframe::egui::{
-    Align2, Color32, CornerRadius, FontId, Pos2, Response, RichText, Sense, Shape, Stroke, StrokeKind, Ui,
-    pos2, vec2,
-};
+use eframe::egui::{Color32, CornerRadius, FontId, Response, RichText, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
+use jiff::{Timestamp, tz::TimeZone};
 
 use super::Action;
-use super::design::{self, TEXT_BODY, TEXT_SECONDARY, hairline};
-use super::widgets::{ago, glyph_button, icon_button_frame, muted, right_aligned};
+use super::claude_icon;
+use super::design::{self, TEXT_SECONDARY, hairline, space};
+use super::program_icon;
+use super::usage_dial::{self, Reading, RowText};
+use super::widgets::{ago, glyph_button, icon_button_frame, muted};
 use crate::agent_launch::Agent;
 use crate::claude_status_line::{StatusLine, Window, duration, now};
 use crate::model::AppState;
+use crate::programs;
+use crate::usage_pace::{Level, left, level, pace};
 
 const WIDTH: f32 = 320.0;
-const BAR_HEIGHT: f32 = 4.0;
-const DIAL_RADIUS: f32 = 76.0;
-const DIAL_STROKE: f32 = 9.0;
-/// The dial opens downwards: it runs from lower left, over the top, to lower right.
-const DIAL_START: f32 = 150.0;
-const DIAL_SWEEP: f32 = 240.0;
-/// Usage from which a window shows yellow, then red.
-const WARN_AT: f64 = 60.0;
-const CRITICAL_AT: f64 = 85.0;
+const ICON: f32 = 22.0;
+const WEEK: u64 = 7 * 86_400;
 
 /// `limits` are the account-wide usage of `agent`'s subscription; `context` is the active agent
 /// pane's.
@@ -34,16 +30,14 @@ pub fn gauge(
     context: Option<f64>,
     actions: &mut Vec<Action>,
 ) {
-    let response = match limits {
-        Some(limits) => pill(ui, state, limits.peak_used()),
+    let now = now();
+    let windows = limits.map(StatusLine::windows).unwrap_or_default();
+    let response = match tightest(&windows, now) {
+        Some(window) => pill(ui, &reading(state, window, now)),
         None => gauge_icon(ui),
     };
     let response = response.on_hover_text(format!("{} usage", agent.label()));
     design::popup(ui, &response, WIDTH, |ui| contents(ui, state, agent, limits, context, actions));
-}
-
-fn left(used: f64) -> f64 {
-    (100.0 - used).clamp(0.0, 100.0)
 }
 
 fn contents(
@@ -58,27 +52,19 @@ fn contents(
     let updated = limits.map(|limits| {
         format!("Updated {} ago", ago(limits.reported_at, now)).replace("now ago", "just now")
     });
-    let title = format!("{} usage", agent.label());
-    design::header(ui, &title, Some(updated.as_deref().unwrap_or("Subscription limits")), |ui| {
+    let icon = |ui: &Ui, rect| match agent {
+        Agent::Claude => claude_icon::paint(ui.painter(), rect),
+        _ => program_icon::paint(ui.painter(), rect, programs::agent(agent)),
+    };
+    let subtitle = updated.as_deref().unwrap_or("Subscription limits");
+    design::header_beside(ui, ICON, icon, agent.label(), Some(subtitle), |ui| {
         // Only Claude can be asked; the others report as they work.
         if agent == Agent::Claude && glyph_button(ui, "↻").on_hover_text("Ask Claude again").clicked() {
             actions.push(Action::RefreshUsage);
         }
     });
     match limits {
-        Some(limits) => {
-            let windows = limits.windows();
-            let tightest =
-                windows.iter().max_by(|a, b| a.limit.used_at(now).total_cmp(&b.limit.used_at(now)));
-            if let Some(window) = tightest {
-                dial(ui, state, window, now);
-            }
-            for window in &windows {
-                let used = window.limit.used_at(now);
-                let resets = format!("Resets in {}", duration(window.limit.resets_at.saturating_sub(now)));
-                bar_row(ui, state, &window.label(), &format!("{:.0}% left", left(used)), &resets, used);
-            }
-        }
+        Some(limits) => windows(ui, state, agent, &limits.windows(), now),
         None => {
             let text = match agent {
                 Agent::Claude => "Asking Claude for your limits. They show for Pro and Max plans.",
@@ -87,88 +73,103 @@ fn contents(
             ui.label(RichText::new(text).color(muted(ui)).size(TEXT_SECONDARY));
         }
     }
-    if let Some(context) = context {
-        let amount = format!("{:.0}% left", left(context));
-        bar_row(ui, state, "Context window", &amount, "This pane", context);
+    if let Some(used) = context {
+        design::divider(ui);
+        let left = (100.0 - used).clamp(0.0, 100.0);
+        let reading = Reading { left, color: level_color(state, level(left, None)), expected: None };
+        let text = RowText {
+            name: "Context window".into(),
+            scope: None,
+            note: "This pane".into(),
+            note_end: format!("{used:.0}% used"),
+        };
+        usage_dial::row(ui, &reading, &text, None);
     }
 }
 
-/// Points along the dial from its start to `share` (0 to 1) of its sweep.
-fn arc(center: Pos2, share: f32) -> Vec<Pos2> {
-    let steps = (48.0 * share).ceil().max(1.0) as usize;
-    (0..=steps)
-        .map(|i| {
-            let angle = (DIAL_START + DIAL_SWEEP * share * i as f32 / steps as f32).to_radians();
-            center + DIAL_RADIUS * vec2(angle.cos(), angle.sin())
-        })
-        .collect()
+/// The dial for one limit, the tightest until another is picked, over a row for each.
+fn windows(ui: &mut Ui, state: &AppState, agent: Agent, windows: &[Window], now: u64) {
+    let picked_id = ui.scope_id().with(("usage-window", agent.label()));
+    let picked: Option<String> = ui.data(|d| d.get_temp(picked_id));
+    let picked = picked.and_then(|key| windows.iter().find(|w| w.key == key));
+    let Some(shown) = picked.or_else(|| tightest(windows, now)) else { return };
+
+    let (name, scope) = names(agent, windows, shown);
+    let caption = [Some(name), scope, Some("left".into())].into_iter().flatten().collect::<Vec<_>>().join(" ");
+    let dial = reading(state, shown, now);
+    usage_dial::dial(ui, &dial, &caption);
+    if let Some(pace) = pace(shown, now) {
+        let (verdict, outlook) = pace.words();
+        usage_dial::verdict(ui, dial.color, (&verdict, &outlook));
+    }
+    ui.add_space(space::XS);
+    ui.spacing_mut().item_spacing.y = space::XS;
+    for window in windows {
+        let (name, scope) = names(agent, windows, window);
+        let (note, note_end) = match window.limit.resets_at.checked_sub(now).filter(|left| *left > 0) {
+            Some(left) => (format!("Resets {}", clock(window.limit.resets_at, now)), format!("in {}", duration(left))),
+            None => ("Reset since the last report".into(), String::new()),
+        };
+        let text = RowText { name, scope, note, note_end };
+        let selected = window.key == shown.key;
+        if usage_dial::row(ui, &reading(state, window, now), &text, Some(selected)).clicked() {
+            ui.data_mut(|d| d.insert_temp(picked_id, window.key.clone()));
+        }
+    }
 }
 
-/// The share of `window` left, as an arc with the number in its middle.
-fn dial(ui: &mut Ui, state: &AppState, window: &Window, now: u64) {
-    let used = window.limit.used_at(now);
-    let (rect, _) =
-        ui.allocate_exact_size(vec2(ui.available_width(), DIAL_RADIUS * 1.5 + 34.0), Sense::hover());
-    let center = pos2(rect.center().x, rect.top() + DIAL_RADIUS + 10.0);
-    let painter = ui.painter();
-    // A line's ends are square, so a dot at each end rounds them.
-    let stroke = |points: Vec<Pos2>, color: Color32| {
-        for end in [points.first(), points.last()].into_iter().flatten() {
-            painter.circle_filled(*end, DIAL_STROKE / 2.0, color);
-        }
-        painter.add(Shape::line(points, Stroke::new(DIAL_STROKE, color)));
+/// The window with the least left.
+fn tightest(windows: &[Window], now: u64) -> Option<&Window> {
+    windows.iter().min_by(|a, b| left(a, now).total_cmp(&left(b, now)))
+}
+
+fn reading(state: &AppState, window: &Window, now: u64) -> Reading {
+    let (left, pace) = (left(window, now), pace(window, now));
+    let color = level_color(state, level(left, pace));
+    Reading { left, color, expected: pace.map(|p| p.expected_left) }
+}
+
+/// "Weekly" and what it covers. The general limit says so only beside one for a single model.
+fn names(agent: Agent, windows: &[Window], window: &Window) -> (String, Option<String>) {
+    let label = window.label();
+    if let Some((span, scope)) = label.split_once(" · ") {
+        return (span.into(), Some(scope.into()));
+    }
+    let scoped = windows.iter().any(|w| w.label().split_once(" · ").is_some_and(|(span, _)| span == label));
+    // Antigravity counts Gemini and all other models apart.
+    let general = if agent == Agent::Antigravity { "Gemini" } else { "All models" };
+    (label, scoped.then(|| general.into()))
+}
+
+/// The local time of `at`, with the day unless that is today: "8 PM", "Thu 8:30 PM", "Jan 4".
+fn clock(at: u64, now: u64) -> String {
+    let local = |secs: u64| {
+        let time = Timestamp::from_second(i64::try_from(secs).unwrap_or_default()).unwrap_or_default();
+        time.to_zoned(TimeZone::system())
     };
-    // Opaque, or the dots at the ends would show darker through the line.
-    let track = ui.visuals().window_fill.lerp_to_gamma(ui.visuals().text_color(), 0.14);
-    stroke(arc(center, 1.0), track);
-    let share = (left(used) / 100.0) as f32;
-    if share > 0.0 {
-        stroke(arc(center, share), level_color(state, used));
-    }
-    let number = format!("{:.0}%", left(used));
-    let ink = ui.visuals().strong_text_color();
-    painter.text(center - vec2(0.0, 4.0), Align2::CENTER_CENTER, number, FontId::proportional(36.0), ink);
-    let caption = format!("{} left", window.label());
-    let below = pos2(center.x, rect.bottom() - 10.0);
-    painter.text(below, Align2::CENTER_CENTER, caption, FontId::proportional(TEXT_SECONDARY), muted(ui));
+    let (at_local, today) = (local(at), local(now).date());
+    let time = if at_local.minute() == 0 { "%-I %p" } else { "%-I:%M %p" };
+    let format = match at.saturating_sub(now) {
+        _ if at_local.date() == today => time.to_string(),
+        0..WEEK => format!("%a {time}"),
+        _ => "%b %-d".into(),
+    };
+    at_local.strftime(&format).to_string()
 }
 
-/// A limit: "Label      85% left" over a track filled to what is left, with `note` under it.
-fn bar_row(ui: &mut Ui, state: &AppState, label: &str, amount: &str, note: &str, used: f64) {
-    let color = level_color(state, used);
-    // A group apart from its neighbours, its own lines close together.
-    ui.add_space(design::space::XS);
-    ui.scope(|ui| {
-        ui.spacing_mut().item_spacing.y = design::space::XS;
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(label).size(TEXT_BODY));
-            right_aligned(ui, |ui| ui.label(RichText::new(amount).size(TEXT_BODY).strong()));
-        });
-        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), BAR_HEIGHT), Sense::hover());
-        let painter = ui.painter();
-        painter.rect_filled(rect, CornerRadius::same(2), ui.visuals().text_color().gamma_multiply(0.12));
-        let fill = rect.with_max_x(rect.left() + rect.width() * (left(used) / 100.0) as f32);
-        if fill.width() > 0.0 {
-            painter.rect_filled(fill, CornerRadius::same(2), color);
-        }
-        ui.label(RichText::new(note).color(muted(ui)).size(TEXT_SECONDARY));
-    });
-}
-
-fn level_color(state: &AppState, used: f64) -> Color32 {
-    if used >= CRITICAL_AT {
-        state.settings.theme.danger()
-    } else if used >= WARN_AT {
-        state.settings.theme.modified()
-    } else {
-        state.settings.theme.success()
+fn level_color(state: &AppState, level: Level) -> Color32 {
+    let theme = &state.settings.theme;
+    match level {
+        Level::Good => theme.success(),
+        Level::Low => theme.modified(),
+        Level::Critical => theme.danger(),
     }
 }
 
-/// The share left of the most used limit, in an outlined pill coloured by how much that is.
-fn pill(ui: &mut Ui, state: &AppState, used: f64) -> Response {
-    let color = level_color(state, used);
-    let text = format!("{:.0}%", left(used));
+/// The share left of the tightest limit, in an outlined pill coloured by whether that will do.
+fn pill(ui: &mut Ui, reading: &Reading) -> Response {
+    let color = reading.color;
+    let text = format!("{:.0}%", reading.left);
     let galley = ui.painter().layout_no_wrap(text, FontId::proportional(TEXT_SECONDARY), color);
     let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 20.0, 24.0), Sense::click());
     let radius = CornerRadius::same(12);

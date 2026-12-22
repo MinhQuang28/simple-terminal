@@ -121,6 +121,7 @@ mod trash;
 mod turn_changes;
 mod ui;
 mod usage_limits;
+mod usage_pace;
 mod window_activity;
 mod worktree;
 mod worktree_branch_name;
