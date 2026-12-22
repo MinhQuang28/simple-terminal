@@ -108,6 +108,16 @@ fn unique(path: &Path, base: &str) -> Option<String> {
     candidates.into_iter().find(|name| worktree::branch_name_free(path, name))
 }
 
+/// Two free branch names for the same task, `a-…` and `b-…`: the letter first, where a narrow
+/// sidebar still shows it.
+pub fn pair(path: &Path, prompt: &str) -> Option<[String; 2]> {
+    let base = slug(prompt).unwrap_or_else(|| "compare".into());
+    let bases = std::iter::once(base.clone()).chain((2..100).map(|n| format!("{base}-{n}")));
+    bases
+        .map(|base| [format!("a-{base}"), format!("b-{base}")])
+        .find(|names| names.iter().all(|name| worktree::branch_name_free(path, name)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

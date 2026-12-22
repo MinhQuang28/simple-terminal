@@ -6,7 +6,7 @@ use crate::model::PaneKind;
 use crate::ui::dialogs::Dialog;
 use crate::ui::worktree_dialogs::{OpenWorktree, RemoveWorktree};
 use crate::worktree::{self, BranchFate};
-use crate::{shell_env, socket_commands, worktree_branch_name};
+use crate::{shell_env, worktree_branch_name};
 
 impl RepodeckApp {
     /// Checks `branch` out in `<repo>-<branch>` next to the main checkout (creating the branch
@@ -37,11 +37,7 @@ impl RepodeckApp {
         let project =
             self.state.projects.iter().find(|p| p.repos.iter().any(|r| r.id == repo_id)).map(|p| p.id);
         self.spawn_job("worktree-add", move || {
-            // A worktree of a worktree still lives next to, and copies from, the main checkout.
-            let main = worktree::main_repo(&source).filter(|m| m.is_dir()).unwrap_or(source);
-            let name = main.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            let folder = format!("{name}-{}", branch.replace('/', "-"));
-            let path = main.parent().map_or_else(|| main.join(&folder), |p| p.join(&folder));
+            let (main, path) = worktree::place(&source, &branch);
             let result = worktree::add(&main, &path, &branch).map(|mut warnings| {
                 if let Err(err) = claude_history::copy_transcripts(&main, &path) {
                     warnings.push(format!("Claude history not copied: {err}"));
@@ -55,31 +51,13 @@ impl RepodeckApp {
                     }
                     let id = app.add_repo_to(project, &path);
                     if let Some(new) = app.state.repo_mut(id) {
-                        new.setup_command = setup.clone();
+                        new.setup_command = setup;
                         new.temp_branch = temp.then(|| branch.clone());
                         new.worktree_of = Some(owner).filter(|o| *o != id);
                     }
-                    // The setup command gets its own shell tab behind the Claude tab, started now
-                    // since a tab in the background otherwise starts only once it is shown.
-                    if !setup.is_empty()
-                        && let Some(pane) = app.add_tab(id, PaneKind::Shell, None)
-                    {
-                        app.pool.set_startup(pane, setup);
-                        if let Err(err) = socket_commands::start(app, pane) {
-                            app.report_error("Worktree setup did not start", err);
-                        }
-                    }
+                    app.start_setup(id);
                     match task {
-                        Some(task) => {
-                            let pane = app.add_tab(id, PaneKind::Agent, None);
-                            if let Some(pane) = pane {
-                                app.set_pane_parent(pane, parent);
-                                app.pool.set_startup(pane, task);
-                                if let Err(err) = socket_commands::start(app, pane) {
-                                    app.report_error("Claude did not start in the worktree", err);
-                                }
-                            }
-                        }
+                        Some(task) => _ = app.start_task(id, task, None, parent),
                         None => {
                             if let Some(kind) = kind {
                                 app.new_tab(id, kind, None);
@@ -172,7 +150,7 @@ impl RepodeckApp {
 
     /// The sidebar's repo for the checkout at `path`, added to `from`'s project (nested under the
     /// main checkout, with the same setup command) when it isn't there yet.
-    fn list_worktree(&mut self, from: Uuid, path: &std::path::Path) -> Uuid {
+    pub(crate) fn list_worktree(&mut self, from: Uuid, path: &std::path::Path) -> Uuid {
         let known = self.state.projects.iter().flat_map(|p| &p.repos).find(|r| r.path == path).map(|r| r.id);
         known.unwrap_or_else(|| {
             let project =

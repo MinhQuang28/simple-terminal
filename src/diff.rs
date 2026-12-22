@@ -41,8 +41,14 @@ impl DiffCache {
         Self { entries: HashMap::new(), results, tx, ctx }
     }
 
-    /// The diff of `file`, or `None` until its first computation finishes.
-    pub fn get(&mut self, repo: &Path, file: &Path, status: Option<&Arc<GitStatus>>) -> Option<Arc<str>> {
+    /// The diff of `file` against the commit `base`, or `None` until its first computation finishes.
+    pub fn get(
+        &mut self,
+        repo: &Path,
+        file: &Path,
+        base: &str,
+        status: Option<&Arc<GitStatus>>,
+    ) -> Option<Arc<str>> {
         while let Ok((path, generation, text)) = self.results.try_recv() {
             let entry = self.entries.entry(path).or_default();
             if generation >= entry.generation {
@@ -63,10 +69,11 @@ impl DiffCache {
             let untracked = status.is_some_and(|s| {
                 s.files.iter().any(|f| f.status == 'U' && file.starts_with(repo.join(&f.path)))
             });
+            let base = base.to_string();
             let (repo, file, tx, ctx) =
                 (repo.to_path_buf(), file.to_path_buf(), self.tx.clone(), self.ctx.clone());
             let spawned = thread::Builder::new().name("git-diff".into()).spawn(move || {
-                let text = diff(&repo, &file, untracked);
+                let text = diff(&repo, &file, &base, untracked);
                 let _ = tx.send((file, generation, text));
                 ctx.request_repaint();
             });
@@ -92,7 +99,7 @@ impl DiffCache {
 /// Git's well-known empty tree, which stands in for `HEAD` in a repo without commits.
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
-fn diff(repo: &Path, file: &Path, untracked: bool) -> String {
+fn diff(repo: &Path, file: &Path, base: &str, untracked: bool) -> String {
     let run = |base: &str| {
         let mut command = Command::new("git");
         command.arg("-C").arg(repo).arg("--no-optional-locks");
@@ -103,7 +110,7 @@ fn diff(repo: &Path, file: &Path, untracked: bool) -> String {
         }
         command.output()
     };
-    let output = match run("HEAD") {
+    let output = match run(base) {
         Ok(output) if String::from_utf8_lossy(&output.stderr).contains("bad revision 'HEAD'") => {
             match run(EMPTY_TREE) {
                 Ok(output) => output,

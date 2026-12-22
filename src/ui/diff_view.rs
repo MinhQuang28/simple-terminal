@@ -63,16 +63,56 @@ pub fn show(
         });
     });
     ui.separator();
+    let Some(text) = ready(ui, text) else { return };
+    let laid = lay_out(ui, file, text, laid, settings);
+    // Comments are kept by row, so they quote the diff from its first row on.
+    let shown = shown(laid, text);
+    diff_comments::list(ui, repo, relative, shown, comments, actions);
+    body(ui, file, laid, shown, Some(comments), settings);
+}
+
+/// Shows a diff alone, filling the space left: no header, no comments.
+pub fn read_only(
+    ui: &mut Ui,
+    file: &Path,
+    text: Option<&Arc<str>>,
+    laid: &mut Option<DiffLaid>,
+    settings: &Settings,
+) {
+    let Some(text) = ready(ui, text) else { return };
+    let laid = lay_out(ui, file, text, laid, settings);
+    body(ui, file, laid, shown(laid, text), None, settings);
+}
+
+/// The diff to show, or `None` with a note in its place while there is none.
+fn ready<'a>(ui: &mut Ui, text: Option<&'a Arc<str>>) -> Option<&'a Arc<str>> {
     let Some(text) = text else {
         ui.centered_and_justified(|ui| ui.label(RichText::new("Computing diff…").color(muted(ui))));
-        return;
+        return None;
     };
     if text.trim().is_empty() {
         ui.centered_and_justified(|ui| {
             ui.label(RichText::new("No changes against HEAD").color(muted(ui)));
         });
-        return;
+        return None;
     }
+    Some(text)
+}
+
+/// The text of a diff from its first shown row on.
+fn shown<'a>(laid: &DiffLaid, text: &'a str) -> &'a str {
+    let header: usize = text.lines().take(laid.rows.skip).map(|l| l.len() + 1).sum();
+    text.get(header..).unwrap_or_default()
+}
+
+/// The diff laid out in the current look, from `laid` when that still fits.
+fn lay_out<'a>(
+    ui: &Ui,
+    file: &Path,
+    text: &Arc<str>,
+    laid: &'a mut Option<DiffLaid>,
+    settings: &Settings,
+) -> &'a DiffLaid {
     let font = FontId::monospace(settings.font_size);
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (
@@ -85,23 +125,30 @@ pub fn show(
     )
         .hash(&mut hasher);
     let key = hasher.finish();
-    let laid = match laid {
-        Some(laid) if laid.key == key => laid,
-        slot => {
-            let rows = diff_rows::parse(text);
-            let language = file.extension().and_then(|e| e.to_str()).unwrap_or("txt");
-            let mut job = highlight_job(ui.ctx(), &settings.theme, &font, language, &rows.code);
-            // Roomier than the font's own line height, so the bands of changed rows read apart.
-            let line_height = (font.size * LINE_HEIGHT).round();
-            job.sections.iter_mut().for_each(|s| s.format.line_height = Some(line_height));
-            let galley = ui.fonts_mut(|f| f.layout_job(job));
-            slot.insert(DiffLaid { key, galley, rows })
-        }
-    };
-    // Comments are kept by row, so they quote the diff from its first row on.
-    let header: usize = text.lines().take(laid.rows.skip).map(|l| l.len() + 1).sum();
-    let shown = text.get(header..).unwrap_or_default();
-    diff_comments::list(ui, repo, relative, shown, comments, actions);
+    let kept = laid.take().filter(|laid| laid.key == key);
+    laid.insert(kept.unwrap_or_else(|| {
+        let rows = diff_rows::parse(text);
+        let language = file.extension().and_then(|e| e.to_str()).unwrap_or("txt");
+        let mut job = highlight_job(ui.ctx(), &settings.theme, &font, language, &rows.code);
+        // Roomier than the font's own line height, so the bands of changed rows read apart.
+        let line_height = (font.size * LINE_HEIGHT).round();
+        job.sections.iter_mut().for_each(|s| s.format.line_height = Some(line_height));
+        let galley = ui.fonts_mut(|f| f.layout_job(job));
+        DiffLaid { key, galley, rows }
+    }))
+}
+
+/// The scrolling rows, with a gutter to write `comments` from when there are any to keep.
+fn body(
+    ui: &mut Ui,
+    file: &Path,
+    laid: &DiffLaid,
+    shown: &str,
+    comments: Option<&mut Vec<Comment>>,
+    settings: &Settings,
+) {
+    let font = FontId::monospace(settings.font_size);
+    let gutter = if comments.is_some() { diff_comments::GUTTER_WIDTH } else { 0.0 };
     ScrollArea::both().auto_shrink(false).show(ui, |ui| {
         ui.add_space(4.0);
         let glyph = ui.fonts_mut(|f| f.glyph_width(&font, '0'));
@@ -109,10 +156,12 @@ pub fn show(
         // Left of the code: the comment gutter, the line number, then the +/- column.
         let numbers = glyph * (digits as f32 + 1.0);
         let margin = numbers + glyph * 2.5;
-        rows(ui, laid, shown, &font, numbers, settings);
+        rows(ui, laid, shown, &font, (gutter, numbers), settings);
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            diff_comments::gutter(ui, &laid.galley, file, comments);
+            if let Some(comments) = comments {
+                diff_comments::gutter(ui, &laid.galley, file, comments);
+            }
             ui.add_space(margin);
             ui.add(Label::new(laid.galley.clone()).selectable(true));
         });
@@ -121,10 +170,17 @@ pub fn show(
 
 /// Paints what surrounds the code of the rows in view: a band across added, removed and hunk
 /// rows, each row's line number and sign, and the text of rows that aren't code.
-fn rows(ui: &Ui, laid: &DiffLaid, shown: &str, font: &FontId, numbers: f32, settings: &Settings) {
+fn rows(
+    ui: &Ui,
+    laid: &DiffLaid,
+    shown: &str,
+    font: &FontId,
+    (gutter, numbers): (f32, f32),
+    settings: &Settings,
+) {
     let all = &laid.rows.rows;
     let row_height = laid.galley.size().y / all.len().max(1) as f32;
-    let (left, top) = (ui.cursor().left() + diff_comments::GUTTER_WIDTH, ui.cursor().top());
+    let (left, top) = (ui.cursor().left() + gutter, ui.cursor().top());
     let clip = ui.clip_rect();
     let first = ((clip.top() - top) / row_height).floor().max(0.0) as usize;
     let last = (((clip.bottom() - top) / row_height).ceil().max(0.0) as usize).min(all.len());

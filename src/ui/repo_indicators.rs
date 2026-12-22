@@ -25,6 +25,8 @@ pub struct RepoRow<'a> {
     pub opens: PaneKind,
     /// Saved tab layouts, offered in the repo's new-tab menu.
     pub layouts: &'a [crate::layout_preset::LayoutPreset],
+    /// The comparison the repo takes part in, for its menu.
+    pub comparison: Option<uuid::Uuid>,
 }
 
 /// A repo's activity, right to left: recency, pull request, spinner, sync state, merged, attention.

@@ -48,6 +48,7 @@ pub fn repo_block(
             presets,
             opens,
             layouts,
+            comparison: state.comparison_of(repo.id).map(|c| c.id),
         };
     let expandable = !worktrees.is_empty();
     match state.settings.repo_layout {
@@ -70,6 +71,7 @@ pub fn repo_block(
                 presets,
                 layouts,
                 opens,
+                comparison: state.comparison_of(worktree.id).map(|c| c.id),
             };
             let shown = state.selected_repo == Some(worktree.id);
             worktree_row(ui, &row, shown, index + 1 == worktrees.len(), actions);

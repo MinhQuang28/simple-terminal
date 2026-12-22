@@ -201,6 +201,9 @@ pub struct AppState {
     /// Tabs closed most recently last, with the repo each came from, for "Reopen closed tab".
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub closed_tabs: Vec<(Uuid, Tab)>,
+    /// Tasks given to two agents whose results haven't been chosen between yet.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub comparisons: Vec<crate::comparison::Comparison>,
 }
 
 impl Default for AppState {
@@ -214,6 +217,7 @@ impl Default for AppState {
             show_ignored_files: false,
             agents_sort: AgentsSort::default(),
             closed_tabs: Vec::new(),
+            comparisons: Vec::new(),
         }
     }
 }
@@ -486,6 +490,25 @@ impl AppState {
 
     pub fn repo_mut(&mut self, id: Uuid) -> Option<&mut Repo> {
         self.projects.iter_mut().flat_map(|p| &mut p.repos).find(|r| r.id == id)
+    }
+
+    pub fn comparison(&self, id: Uuid) -> Option<&crate::comparison::Comparison> {
+        self.comparisons.iter().find(|c| c.id == id)
+    }
+
+    /// The latest comparison `repo` is a side of or was started from.
+    pub fn comparison_of(&self, repo: Uuid) -> Option<&crate::comparison::Comparison> {
+        let owner = |side: Uuid| self.repo(side).and_then(|r| r.worktree_of);
+        self.comparisons
+            .iter()
+            .rev()
+            .find(|c| c.sides.iter().any(|s| s.repo == repo || owner(s.repo) == Some(repo)))
+    }
+
+    /// Drops comparisons with a side whose worktree is gone: there is nothing left to choose.
+    pub fn prune_comparisons(&mut self) {
+        let live: Vec<Uuid> = self.projects.iter().flat_map(|p| &p.repos).map(|r| r.id).collect();
+        self.comparisons.retain(|c| c.sides.iter().all(|s| live.contains(&s.repo)));
     }
 
     /// The repo, tab and pane `pane` lives in.

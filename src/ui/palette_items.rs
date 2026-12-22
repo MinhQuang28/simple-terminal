@@ -135,12 +135,17 @@ pub fn items(state: &AppState, pool: &SessionPool) -> Vec<Item> {
     }
     if let Some(repo) = selected {
         push("Agent permissions", "agent.permissions", Action::OpenPermissions(repo.id));
+        push("Compare two agents on one task…", "agent.compare", Action::OpenNewComparison(repo.id));
         for (index, layout) in state.settings.layouts.iter().enumerate() {
             push(&format!("Open layout “{}”", layout.name), "", Action::OpenLayout { repo: repo.id, index });
         }
     }
     if let (Some(repo), Some(tab)) = (selected, active_tab.filter(|t| !t.is_document())) {
         push("Save tab as layout…", "", Action::OpenSaveLayout { repo: repo.id, tab: tab.id });
+    }
+    for comparison in &state.comparisons {
+        let task = comparison.prompt.lines().next().unwrap_or_default();
+        push(&format!("Comparison results: {task}"), "", Action::OpenComparison(comparison.id));
     }
     push("Format document", "editor.format", Action::FormatActiveFile);
     push("Split editor", "editor.split", Action::ToggleSplitEditor);

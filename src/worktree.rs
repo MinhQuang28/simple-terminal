@@ -28,6 +28,16 @@ pub fn add(source: &Path, path: &Path, branch: &str) -> Result<Vec<String>, Stri
     Ok(copy_includes(source, Path::new(path.as_ref())))
 }
 
+/// The main checkout `source` belongs to, and the folder beside it for a worktree on `branch`.
+pub fn place(source: &Path, branch: &str) -> (PathBuf, PathBuf) {
+    // A worktree of a worktree still lives next to, and copies from, the main checkout.
+    let main = main_repo(source).filter(|m| m.is_dir()).unwrap_or_else(|| source.to_path_buf());
+    let name = main.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let folder = format!("{name}-{}", branch.replace('/', "-"));
+    let path = main.parent().map_or_else(|| main.join(&folder), |p| p.join(&folder));
+    (main, path)
+}
+
 /// The branch new work starts from and merges into: `origin/HEAD` (e.g. `origin/main`), else a
 /// local `main` or `master`.
 pub fn default_branch(path: &Path) -> Option<String> {

@@ -70,6 +70,10 @@ pub fn repo_menu(ui: &mut Ui, row: &RepoRow, actions: &mut Vec<Action>) {
     submenu(ui, Icon::Worktree, "Worktrees", |ui| worktree_items(ui, repo, actions));
     divider(ui);
     pull_request_items(ui, row, actions);
+    if Item::new(Icon::Compare, "Compare two agents…").clicked(ui) {
+        actions.push(Action::OpenNewComparison(repo.id));
+    }
+    comparison_item(ui, row, actions);
     divider(ui);
     if Item::new(Icon::Rename, "Rename…").clicked(ui) {
         actions.push(Action::OpenRenameRepo(repo.id));
@@ -95,6 +99,7 @@ pub fn worktree_menu(ui: &mut Ui, row: &RepoRow, actions: &mut Vec<Action>) {
     new_tab_items(ui, row, actions);
     divider(ui);
     pull_request_items(ui, row, actions);
+    comparison_item(ui, row, actions);
     divider(ui);
     reveal_item(ui, row.repo, actions);
     divider(ui);
@@ -139,6 +144,14 @@ fn pull_request_items(ui: &mut Ui, row: &RepoRow, actions: &mut Vec<Action>) {
 fn reveal_item(ui: &mut Ui, repo: &Repo, actions: &mut Vec<Action>) {
     if Item::new(Icon::FolderOpen, "Reveal in Finder").clicked(ui) {
         actions.push(Action::RevealRepo(repo.id));
+    }
+}
+
+fn comparison_item(ui: &mut Ui, row: &RepoRow, actions: &mut Vec<Action>) {
+    if let Some(id) = row.comparison
+        && Item::new(Icon::Diff, "Comparison results").clicked(ui)
+    {
+        actions.push(Action::OpenComparison(id));
     }
 }
 

@@ -15,6 +15,8 @@ pub mod chrome;
 pub(crate) mod claude_icon;
 pub mod code_sidebar;
 mod code_view;
+pub mod compare_dialog;
+pub mod compare_sheet;
 mod context_menu;
 mod context_ring;
 pub mod definition_peek;
@@ -248,6 +250,10 @@ pub enum Action {
     StartRepo(Uuid),
     /// Opens the sheet of every agent with its status, task and health.
     OpenAgentsOverview,
+    /// Asks for a task to give two agents, each in a worktree of the repo.
+    OpenNewComparison(Uuid),
+    /// Shows both results of a comparison side by side.
+    OpenComparison(Uuid),
     /// Shows what the last turn of the agent in this pane changed.
     OpenTurnChanges(Uuid),
     /// Edits the task brief of the agent in this pane.

@@ -68,6 +68,7 @@ impl RepodeckApp {
                 crate::ui::inbox_panel::request_open(&self.ctx);
                 Vec::new()
             }
+            "agent.compare" => repo.map(Action::OpenNewComparison).into_iter().collect(),
             "agent.permissions" => {
                 self.state.selected_repo.map(Action::OpenPermissions).into_iter().collect()
             }

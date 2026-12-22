@@ -17,6 +17,13 @@ pub struct Base {
     untracked: HashSet<String>,
 }
 
+impl Base {
+    /// The checkout at `root` as `commit` has it, with every untracked file counting as new.
+    pub fn at(root: &Path, commit: &str) -> Self {
+        Self { root: root.to_path_buf(), commit: commit.to_string(), untracked: HashSet::new() }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FileChange {
     /// Relative to the repo root.
@@ -38,20 +45,21 @@ pub struct TurnSummary {
 }
 
 impl TurnSummary {
-    /// Lines added and removed in all text files.
-    pub fn totals(&self) -> (u32, u32) {
-        self.files.iter().fold((0, 0), |(a, r), f| (a + f.added.unwrap_or(0), r + f.removed.unwrap_or(0)))
-    }
-
     /// "3 files · +40 −12", or "No changes".
     pub fn short(&self) -> String {
-        if self.files.is_empty() {
-            return "No changes".into();
-        }
-        let (added, removed) = self.totals();
-        let noun = if self.files.len() == 1 { "file" } else { "files" };
-        format!("{} {noun} · +{added} −{removed}", self.files.len())
+        totals_text(&self.files)
     }
+}
+
+/// "3 files · +40 −12", or "No changes".
+pub fn totals_text(files: &[FileChange]) -> String {
+    if files.is_empty() {
+        return "No changes".into();
+    }
+    let (added, removed) =
+        files.iter().fold((0, 0), |(a, r), f| (a + f.added.unwrap_or(0), r + f.removed.unwrap_or(0)));
+    let noun = if files.len() == 1 { "file" } else { "files" };
+    format!("{} {noun} · +{added} −{removed}", files.len())
 }
 
 fn git(dir: &Path, args: &[&str]) -> Option<String> {

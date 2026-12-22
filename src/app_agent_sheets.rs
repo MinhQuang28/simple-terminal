@@ -64,6 +64,18 @@ impl RepodeckApp {
                 }
                 true
             }
+            Dialog::NewComparison(mut dialog) => {
+                if self.show_new_comparison(ctx, &mut dialog) {
+                    self.dialog = Some(Dialog::NewComparison(dialog));
+                }
+                true
+            }
+            Dialog::Comparison(mut sheet) => {
+                if self.show_comparison(ctx, &mut sheet) {
+                    self.dialog = Some(Dialog::Comparison(sheet));
+                }
+                true
+            }
             other => {
                 self.dialog = Some(other);
                 false

@@ -328,6 +328,14 @@ impl RepodeckApp {
                 self.dialog = Some(Dialog::Permissions(dialog));
                 return;
             }
+            Action::OpenNewComparison(repo) => {
+                self.open_new_comparison(repo);
+                return;
+            }
+            Action::OpenComparison(id) => {
+                self.open_comparison(id);
+                return;
+            }
             Action::OpenTurnChanges(pane) => {
                 self.dialog = Some(Dialog::TurnChanges(pane));
                 return;
@@ -616,6 +624,7 @@ impl RepodeckApp {
     pub(crate) fn after_structure_change(&mut self) {
         let live: HashSet<Uuid> = self.state.all_pane_ids().collect();
         self.pool.retain(&live);
+        self.state.prune_comparisons();
         if let Some(id) = self.state.selected_repo
             && self.state.repo(id).is_none()
         {

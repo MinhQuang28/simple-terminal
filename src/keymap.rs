@@ -65,6 +65,7 @@ pub const DEFAULTS: &[(&str, &[&str])] = &[
     ("agent.last_turn", &[]),
     ("agent.permissions", &[]),
     ("agent.brief", &[]),
+    ("agent.compare", &[]),
     // Terminal keys: they act on the focused terminal and give way to the editor in a file tab.
     ("terminal.clear", &["cmd+k"]),
     ("terminal.select_all", &["cmd+a"]),

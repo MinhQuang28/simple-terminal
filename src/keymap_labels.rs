@@ -66,6 +66,7 @@ pub fn label(command: &'static str) -> &'static str {
         "agent.last_turn" => "Last turn's changes",
         "agent.permissions" => "Agent permissions for the repo",
         "agent.brief" => "Task brief for the agent",
+        "agent.compare" => "Compare two agents on one task",
         "agent.broadcast" => "Send a prompt to several panes",
         "terminal.clear" => "Clear terminal",
         "terminal.select_all" => "Select all in terminal",

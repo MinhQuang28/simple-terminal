@@ -109,7 +109,7 @@ pub(super) fn document(
         (Some(path), _) => file_editor(ui, ws, repo, path, group, target),
         (None, Some(path)) => {
             let status = ws.git.status(&repo.path);
-            let text = ws.diffs.get(&repo.path, path, status.as_ref());
+            let text = ws.diffs.get(&repo.path, path, "HEAD", status.as_ref());
             let (galley, comments) = ws.diffs.view_slots(path);
             let settings = &ws.state.settings;
             diff_view::show(

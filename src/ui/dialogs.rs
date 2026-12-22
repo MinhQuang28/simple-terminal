@@ -74,6 +74,9 @@ pub enum Dialog {
     Permissions(super::permissions_dialog::PermissionsDialog),
     /// An agent's task brief; drawn by `app_agent_sheets`.
     Brief(super::brief_dialog::BriefDialog),
+    /// One task for two agents; drawn by `app_agent_sheets`, as is its result.
+    NewComparison(super::compare_dialog::CompareDialog),
+    Comparison(Box<super::compare_sheet::CompareSheet>),
 }
 
 pub enum DialogResult {
@@ -235,7 +238,9 @@ pub fn show(ctx: &egui::Context, dialog: &mut Dialog) -> (bool, Option<DialogRes
         | Dialog::AgentsOverview
         | Dialog::TurnChanges(_)
         | Dialog::Permissions(_)
-        | Dialog::Brief(_) => close = true,
+        | Dialog::Brief(_)
+        | Dialog::NewComparison(_)
+        | Dialog::Comparison(_) => close = true,
     });
     close |= modal.should_close();
     (close, result)
