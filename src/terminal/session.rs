@@ -377,6 +377,11 @@ impl TerminalSession {
         self.status_seen.1.elapsed()
     }
 
+    /// The transcript of the Claude Code conversation in the pane.
+    pub fn transcript(&self) -> Option<&Path> {
+        self.agent.as_ref().filter(|a| !a.ended())?.transcript()
+    }
+
     pub fn agent_status_line(&self) -> Option<StatusLine> {
         self.agent.as_ref()?.status_line()
     }

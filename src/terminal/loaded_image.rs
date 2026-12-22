@@ -1,6 +1,6 @@
 //! An image file read into a texture off the UI thread.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 
@@ -17,6 +17,11 @@ pub struct LoadedImage {
 }
 
 impl LoadedImage {
+    /// Whether `path` is named as an image is.
+    pub fn is_image(path: &Path) -> bool {
+        image_file::is_image(path)
+    }
+
     /// Starts reading the image at `path`, at most `side` points wide and high.
     pub fn load(path: PathBuf, side: f32, ctx: &Context) -> Self {
         let (tx, pending) = mpsc::channel();

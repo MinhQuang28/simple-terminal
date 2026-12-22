@@ -34,6 +34,7 @@ mod style;
 pub mod view;
 mod view_chrome;
 
+pub use loaded_image::LoadedImage;
 pub use render::fonts_replaced;
 pub use screen_content::{content_rows, last_text_line, text_lines};
 pub use session::{Launch, Presence, RepaintGate, SessionConfig, TerminalSession};

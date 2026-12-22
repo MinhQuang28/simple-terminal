@@ -5,6 +5,7 @@ use eframe::egui::{
 };
 
 use super::design::{self, RADIUS_ROW, TEXT_BODY, TEXT_MICRO};
+use super::icons::{self, Icon};
 
 pub const AGENT: Color32 = Color32::from_rgb(0xe0, 0x8a, 0x5f);
 
@@ -59,9 +60,21 @@ pub fn text_button(ui: &mut Ui, text: &str, size: f32) -> Response {
 
 /// [`text_button`] in a color of its own, `idle` at rest and `lit` under the pointer.
 pub fn tinted_text_button(ui: &mut Ui, text: &str, size: f32, idle: Color32, lit: Color32) -> Response {
+    pill(ui, None, text, size, idle, lit)
+}
+
+/// [`text_button`] with `icon` before its text.
+pub fn icon_text_button(ui: &mut Ui, icon: Icon, text: &str, size: f32) -> Response {
+    pill(ui, Some(icon), text, size, muted(ui), ui.visuals().strong_text_color())
+}
+
+fn pill(ui: &mut Ui, icon: Option<Icon>, text: &str, size: f32, idle: Color32, lit: Color32) -> Response {
+    // The icon stands as tall as the text's capitals and digits look.
+    let icon_width = if icon.is_some() { size + design::space::XS } else { 0.0 };
+    let icon_size = size;
     let galley = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(size), idle);
     let height = SMALL_PILL_HEIGHT.max(galley.size().y + 6.0);
-    let size = vec2(galley.size().x + 2.0 * design::space::M, height);
+    let size = vec2(icon_width + galley.size().x + 2.0 * design::space::M, height);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let radius = (height / 2.0) as u8;
     let hovered = response.hovered();
@@ -76,7 +89,12 @@ pub fn tinted_text_button(ui: &mut Ui, text: &str, size: f32, idle: Color32, lit
     ui.painter().rect(rect, CornerRadius::same(radius), fill, stroke, eframe::egui::StrokeKind::Inside);
     design::focus_ring(ui, &response, radius);
     let color = if hovered { lit } else { idle };
-    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, color);
+    if let Some(icon) = icon {
+        let at = rect.left_center() + vec2(design::space::M + icon_size / 2.0, 0.0);
+        icons::paint(ui, Rect::from_center_size(at, vec2(icon_size, icon_size)), icon, color);
+    }
+    let center = rect.center() + vec2(icon_width / 2.0, 0.0);
+    ui.painter().galley(center - galley.size() / 2.0, galley, color);
     response.on_hover_cursor(CursorIcon::PointingHand)
 }
 

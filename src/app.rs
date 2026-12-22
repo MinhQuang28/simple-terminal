@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::agent_events::AgentStatus;
 use crate::app_notices::{PaneReport, Report};
+use crate::chat_files::ChatFiles;
 use crate::claude_history::ClaudeHistory;
 use crate::diff::DiffCache;
 use crate::editor::Buffers;
@@ -80,6 +81,7 @@ pub struct RepodeckApp {
     /// Definitions listed in the peek window.
     pub(crate) peek_definition: Option<crate::definitions::Peek>,
     pub(crate) claude_history: ClaudeHistory,
+    pub(crate) chat_files: ChatFiles,
     pub(crate) library: LibraryCache,
     pub(crate) drag: FileDrag,
     pub(crate) ctx: egui::Context,
@@ -120,6 +122,7 @@ impl RepodeckApp {
         let fonts = FontCatalog::scan(ctx.clone());
         let folder_requests = finder_service::register(&ctx);
         let claude_history = ClaudeHistory::new(ctx.clone());
+        let chat_files = ChatFiles::new(ctx.clone());
         let library = LibraryCache::new(ctx.clone());
         let file_tree = FileTree::new(ctx.clone());
         let file_index = FileIndex::new(ctx.clone());
@@ -164,6 +167,7 @@ impl RepodeckApp {
             editor_commands: Vec::new(),
             peek_definition: None,
             claude_history,
+            chat_files,
             library,
             drag: FileDrag::default(),
             ctx: app_ctx,

@@ -9,7 +9,7 @@ use eframe::egui::ColorImage;
 /// Pasted images older than this are removed; programs read them right after the paste.
 const KEEP_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 
-fn paste_dir() -> PathBuf {
+pub fn paste_dir() -> PathBuf {
     std::env::temp_dir().join("repodeck-pasted-images")
 }
 

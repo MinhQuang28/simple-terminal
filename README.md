@@ -57,6 +57,9 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
   other editor command can be set in Settings → Editor). Gitignored files are hidden; the ⊘
   button in the top bar lists them too, muted.
 - **Paste images** straight into a pane; they are saved to a temp file whose path is typed for you, with a thumbnail above the prompt until you send it (click to open). Files copied in Finder or dropped on a pane paste their full path, images among them with a thumbnail too.
+- **Files in a chat** — a paperclip in the status bar counts the files attached to the active pane's
+  Claude conversation (pasted images, dropped files, `@` mentions) and lists them, newest first: hover
+  an image to see it large, click a file to open it.
 - **Images in a reply** — when an agent finishes and names image files (a screenshot of the UI it
   changed, say), they show in a strip above the prompt: hover one to see it large with its size, click
   to open it, × to hide them. Your next prompt clears the strip.
@@ -338,6 +341,7 @@ script/package-release.sh --publish
 | `src/new_tab.rs`               | What a new tab can open, and the agents known by name            |
 | `src/codex_launch.rs`          | `repodeck run-codex`: starts Codex with pre-trusted hooks        |
 | `src/claude_status_line.rs`    | Subscription limits from Claude Code's status line               |
+| `src/chat_files.rs`            | Files attached to a Claude conversation, from its transcript     |
 | `src/claude_history.rs`        | Past Claude conversations per repo                               |
 | `src/worktree.rs`              | Git worktree creation and removal                                |
 | `src/worktree_include.rs`      | Copying `.worktreeinclude` matches into a new worktree           |

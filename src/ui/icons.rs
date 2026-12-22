@@ -76,6 +76,7 @@ pub enum Icon {
     Keyboard,
     Bell,
     Edit,
+    Attach,
 }
 
 impl Icon {
@@ -152,6 +153,7 @@ impl Icon {
             Self::Keyboard => svg!("keyboard"),
             Self::Bell => svg!("bell"),
             Self::Edit => svg!("square-pen"),
+            Self::Attach => svg!("paperclip"),
         }
     }
 }
@@ -295,6 +297,7 @@ mod tests {
             Icon::Keyboard,
             Icon::Bell,
             Icon::Edit,
+            Icon::Attach,
         ];
         for icon in all {
             let (name, svg) = icon.source();

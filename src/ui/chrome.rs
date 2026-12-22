@@ -5,6 +5,7 @@ use eframe::egui::{
 
 use super::Action;
 use super::branch_menu;
+use super::chat_files_menu;
 use super::context_ring;
 use super::design::{RADIUS_ROW, TEXT_BODY, TEXT_CAPTION, TEXT_SECONDARY, focus_ring};
 use super::inbox_panel;
@@ -14,6 +15,7 @@ use super::spinner::loading_spinner;
 use super::usage_panel;
 use super::widgets::{icon_button_frame, muted, right_aligned, text_button, tinted_text_button};
 use crate::agent_launch::Agent;
+use crate::chat_files::ChatFile;
 use crate::claude_models::ModelOption;
 use crate::claude_status_line::StatusLine;
 use crate::git_status::GitStatus;
@@ -185,6 +187,8 @@ pub struct AgentInfo<'a> {
     pub context: Option<f64>,
     /// Models the session can be switched to.
     pub models: &'a [ModelOption],
+    /// The files attached to the conversation, newest first.
+    pub files: &'a [ChatFile],
     /// Whether the model can be switched from here, which only Claude Code offers.
     pub switchable: bool,
 }
@@ -248,6 +252,10 @@ pub fn status_bar(
                     } else {
                         ui.label(RichText::new(format!("✦ {model}")).size(TEXT_SECONDARY).color(muted(ui)));
                     }
+                }
+                if !agent.files.is_empty() {
+                    ui.add_space(4.0);
+                    chat_files_menu::show(ui, agent.files, actions);
                 }
                 if let Some(context) = agent.context {
                     ui.add_space(6.0);

@@ -10,6 +10,7 @@ mod branch_menu;
 pub mod brief_dialog;
 pub mod broadcast_dialog;
 pub(crate) mod buttons;
+mod chat_files_menu;
 mod chevron;
 pub mod chrome;
 pub(crate) mod claude_icon;

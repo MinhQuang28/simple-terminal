@@ -35,6 +35,7 @@ mod app_turns;
 mod app_worktree;
 mod attention;
 mod bench;
+mod chat_files;
 mod claude_endpoint;
 mod claude_history;
 mod claude_models;

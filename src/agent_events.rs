@@ -94,6 +94,8 @@ pub struct AgentEvents {
     status_line: StatusFile,
     status: AgentStatus,
     session_id: Option<String>,
+    /// The file the agent records the conversation in, once a hook has named it.
+    transcript: Option<PathBuf>,
     /// What the agent is asking permission for, while it waits.
     request: Option<String>,
     /// Names that very request while it can be answered away from its pane; see [`Self::ticket`].
@@ -130,6 +132,7 @@ impl AgentEvents {
             status_line: StatusFile::create(pane)?,
             status: AgentStatus::Idle,
             session_id: None,
+            transcript: None,
             request: None,
             ticket: None,
             overlapped: false,
@@ -197,6 +200,10 @@ impl AgentEvents {
         self.session_id.as_deref()
     }
 
+    pub fn transcript(&self) -> Option<&Path> {
+        self.transcript.as_deref()
+    }
+
     /// The pending permission request, e.g. "Bash: npm test".
     pub fn request(&self) -> Option<&str> {
         self.request.as_deref().filter(|_| self.status == AgentStatus::NeedsApproval)
@@ -247,6 +254,9 @@ impl AgentEvents {
             self.kind = Some(agent);
             self.ended = false;
             self.announced = true;
+        }
+        if let Some(path) = event["transcript_path"].as_str() {
+            self.transcript = Some(path.into());
         }
         if let Some(path) = event["transcript_path"].as_str()
             && self.rollout.as_ref().is_none_or(|r| r.path() != Path::new(path))

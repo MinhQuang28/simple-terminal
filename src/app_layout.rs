@@ -40,7 +40,15 @@ impl RepodeckApp {
             .active_pane_id()
             .and_then(|id| self.pool.get(id)?.agent_kind())
             .filter(|kind| *kind != Agent::Claude);
+        // Only Claude Code's transcripts are known.
+        let transcript = self
+            .active_pane_id()
+            .and_then(|id| self.pool.get(id))
+            .filter(|session| other_agent.is_none() && session.is_agent())
+            .and_then(|session| session.transcript());
+        let files = transcript.map(|path| self.chat_files.of(path)).unwrap_or_default();
         let agent = chrome::AgentInfo {
+            files: &files,
             switchable: other_agent.is_none(),
             model: agent_status.as_ref().and_then(|s| s.model.as_deref()),
             effort: agent_status.as_ref().and_then(|s| s.effort.as_deref()),
