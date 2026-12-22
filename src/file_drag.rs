@@ -65,7 +65,8 @@ pub fn shell_paths(paths: &[PathBuf]) -> String {
 
 fn shell_escape(path: &Path) -> String {
     let text = path.to_string_lossy();
-    let safe = |c: char| c.is_ascii_alphanumeric() || "_-./~:@%+=,".contains(c);
+    // Shells give no meaning to anything beyond ASCII, such as the accents in "ảnh".
+    let safe = |c: char| !c.is_ascii() || c.is_ascii_alphanumeric() || "_-./~:@%+=,".contains(c);
     if text.chars().all(safe) {
         return text.into_owned();
     }
@@ -117,6 +118,7 @@ mod tests {
             r"/Users/me/My\ Docs/a\ \(1\).png"
         );
         assert_eq!(shell_escape(Path::new("it's")), r"it\'s");
+        assert_eq!(shell_escape(Path::new("/Users/me/ảnh dọc.jpg")), r"/Users/me/ảnh\ dọc.jpg");
         assert_eq!(shell_paths(&[PathBuf::from("/a b"), PathBuf::from("/c")]), r"/a\ b /c ");
     }
 }

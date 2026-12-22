@@ -1,17 +1,16 @@
 use std::path::Path;
 use std::time::Duration;
 
-use alacritty_terminal::grid::Dimensions;
-use alacritty_terminal::index::{Column, Line, Point, Side};
-use alacritty_terminal::selection::{Selection, SelectionType};
 use alacritty_terminal::term::TermMode;
 use eframe::egui::{
-    self, Event, EventFilter, FocusDirection, Id, ImeEvent, Pos2, Response, Sense, Stroke, StrokeKind, Ui,
+    self, Event, EventFilter, FocusDirection, Id, ImeEvent, Response, Sense, Stroke, StrokeKind, Ui,
     vec2,
 };
 
 use super::drag_scroll::DragScroll;
 use super::find::{self, FindState};
+use super::image_hover::{self, HoverImage};
+use super::image_preview;
 use super::input::{key_to_bytes, paste_bytes};
 use super::links::{IsPane, Link};
 use super::mouse::{self, MouseReportState};
@@ -19,11 +18,12 @@ use super::prompt_click::PromptClick;
 use super::render::{self, CursorState, Grid};
 use super::render_cache::PaintCache;
 use super::scroll::{self, ScrollState};
+use super::selection;
 use super::session::{Presence, TerminalSession};
 use super::snapshot::Frame;
 use super::style::TerminalStyle;
 use super::view_chrome::{
-    LinkCache, cursor_visible, exit_badge, hover_link, report_focus, starting_indicator,
+    LinkCache, cursor_visible, exit_badge, follow_link, hover_link, report_focus, starting_indicator,
 };
 
 const BELL_FLASH: Duration = Duration::from_millis(150);
@@ -44,6 +44,7 @@ pub struct ViewState {
     last_input: f64,
     pub(super) paint: PaintCache,
     link: LinkCache,
+    hover_image: Option<HoverImage>,
     drag_scroll: DragScroll,
 }
 
@@ -163,7 +164,7 @@ pub fn show(
         && !mouse::report(ui, &response, session, mode, grid, (cols, rows), &mut state.mouse)
     {
         state.drag_scroll.step(ui, &response, session, &mut state.scroll, grid);
-        handle_selection(&response, session, grid, (cols, rows));
+        selection::handle(&response, session, grid, (cols, rows));
         // A plain click in an agent's prompt box moves its caret there, as in a text field.
         if response.clicked()
             && session.is_agent()
@@ -173,7 +174,10 @@ pub fn show(
             state.prompt_click.click(&session.frame, grid, pos, ui.input(|i| i.time));
         }
         if style.copy_on_select
-            && (response.drag_stopped() || response.double_clicked() || response.triple_clicked())
+            && (response.drag_stopped()
+                || response.double_clicked()
+                || response.triple_clicked()
+                || (response.clicked() && ui.input(|i| i.modifiers.shift)))
             && let Some(text) = session.term.lock().selection_to_string()
         {
             ui.ctx().copy_text(text);
@@ -184,7 +188,10 @@ pub fn show(
     }
     exit_badge(ui, session, rect, style);
     starting_indicator(ui, session, rect);
-    let open_file = hover_link(ui, &response, session, &mut state.link, grid, (cols, rows), cwd, is_pane);
+    let hovered = hover_link(ui, &response, session, &mut state.link, grid, (cols, rows), cwd, is_pane);
+    image_hover::show(ui, &mut state.hover_image, hovered.as_ref(), rect, grid);
+    let open_file = hovered.filter(|_| response.clicked()).and_then(|span| follow_link(span.link));
+    image_preview::overlay(ui, session, rect, grid, &response);
     if state.find.open {
         find::overlay(ui, session, &mut state.find, rect, grid, &response, style);
     }
@@ -225,6 +232,8 @@ fn handle_keyboard(
     let events = ui.input(|i| i.events.clone());
     let mode = session.frame.mode;
     let mut typed = false;
+    let pasting = events.iter().any(|e| matches!(e, Event::Paste(_) | Event::PasteImage(_)));
+    let copied_files = if pasting { crate::pasteboard_files::copied() } else { Vec::new() };
     // Option+key with Meta enabled sends Esc+key; the composed character egui also reports for
     // the same press (e.g. ∂ for ⌥D) is dropped.
     let mut skip_text = false;
@@ -252,6 +261,12 @@ fn handle_keyboard(
                 None
             }
             Event::Key { key, pressed: true, modifiers, .. } => key_to_bytes(key, modifiers, mode),
+            // Files copied in Finder come with only their names as text (or an icon as image).
+            Event::Paste(_) | Event::PasteImage(_) if !copied_files.is_empty() => {
+                session.paste_files(&copied_files, ui.ctx());
+                typed = true;
+                None
+            }
             Event::Paste(text) => Some(paste_bytes(&text, mode)),
             // An image with no text alongside it (screenshots, "Copy Image"), pasted as a path.
             Event::PasteImage(image) => {
@@ -288,51 +303,4 @@ fn handle_keyboard(
         state.scroll.snap_to_bottom(&mut term);
     }
     typed
-}
-
-fn handle_selection(response: &Response, session: &mut TerminalSession, grid: Grid, size: (u16, u16)) {
-    let Some(pos) = response.interact_pointer_pos() else { return };
-    let band = session.frame.band_rows as i32;
-    let mut term = session.term.lock();
-    let offset = term.grid().display_offset() as i32;
-    // History rows shown above the viewport, as far as history reaches.
-    let above = band.min(term.grid().history_size() as i32 - offset);
-    let (point, side) = grid_point(grid, pos, size, offset, above);
-
-    if response.double_clicked() {
-        term.selection = Some(Selection::new(SelectionType::Semantic, point, side));
-    } else if response.triple_clicked() {
-        term.selection = Some(Selection::new(SelectionType::Lines, point, side));
-    } else if response.drag_started() {
-        // A drag is only recognised a few points after the press, so start from where the button
-        // went down: starting from here would leave out the first character.
-        let origin = response.ctx.input(|i| i.pointer.press_origin()).unwrap_or(pos);
-        let (start, start_side) = grid_point(grid, origin, size, offset, above);
-        let mut selection = Selection::new(SelectionType::Simple, start, start_side);
-        selection.update(point, side);
-        term.selection = Some(selection);
-    } else if response.dragged() {
-        if let Some(selection) = term.selection.as_mut() {
-            selection.update(point, side);
-        }
-    } else if response.clicked() {
-        term.selection = None;
-    }
-    // The frame was captured before this change; typing checks it to decide whether to clear.
-    session.frame.has_selection = term.selection.is_some();
-}
-
-/// The cell under `pos`, clamped to the viewport plus `above` rows of history drawn over it.
-fn grid_point(
-    grid: Grid,
-    pos: Pos2,
-    (cols, rows): (u16, u16),
-    display_offset: i32,
-    above: i32,
-) -> (Point, Side) {
-    let rel = pos - grid.origin;
-    let col_f = (rel.x / grid.cell.x).clamp(0.0, cols as f32 - 0.01);
-    let row = ((rel.y / grid.cell.y).floor() as i32).clamp(-above.max(0), rows as i32 - 1);
-    let side = if col_f.fract() < 0.5 { Side::Left } else { Side::Right };
-    (Point::new(Line(row - display_offset), Column(col_f as usize)), side)
 }

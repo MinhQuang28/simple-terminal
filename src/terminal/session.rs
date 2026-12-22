@@ -22,6 +22,7 @@ use alacritty_terminal::grid::Dimensions;
 
 use super::colors;
 use super::image_paste::Queued;
+use super::image_preview::ImagePreview;
 use super::input::paste_bytes;
 use super::osc_notify::{NotifyingPty, Osc};
 use super::program_status::ProgramStatus;
@@ -129,6 +130,8 @@ pub struct TerminalSession {
     pub(super) shell: Option<ShellEvents>,
     /// Input waiting on a pasted image that is still being saved.
     pub(super) queued: VecDeque<Queued>,
+    /// Thumbnails of images pasted into the prompt being written.
+    pub(super) previews: Vec<ImagePreview>,
 }
 
 impl TerminalSession {
@@ -286,6 +289,7 @@ impl TerminalSession {
             done_seen_at: None,
             shell: shell_events,
             queued: VecDeque::new(),
+            previews: Vec::new(),
         })
     }
 

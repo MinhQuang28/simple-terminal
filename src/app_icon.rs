@@ -28,7 +28,7 @@ fn texture(ctx: &Context, bundle: &str, size: f32, pixels: u32) -> Option<Textur
     texture
 }
 
-fn decode(bytes: &[u8]) -> Option<ColorImage> {
+pub(crate) fn decode(bytes: &[u8]) -> Option<ColorImage> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
     let mut reader = decoder.read_info().ok()?;

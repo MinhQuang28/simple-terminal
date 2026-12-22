@@ -18,11 +18,10 @@ const EXIT_BADGE: Duration = Duration::from_secs(4);
 /// Longest an agent pane shows its starting indicator; past this a blank screen is the program's.
 const STARTING_FOR: Duration = Duration::from_secs(30);
 
-/// With ⌘ held, underlines the link under the pointer; a click opens URLs directly and returns
-/// file links for the caller to open.
 /// The link last looked up under the pointer, keyed by frame generation, row and column.
 pub(super) type LinkCache = Option<((u64, i32, usize), Option<Span>)>;
 
+/// With ⌘ held, underlines the link under the pointer and returns it.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn hover_link(
     ui: &Ui,
@@ -33,7 +32,7 @@ pub(super) fn hover_link(
     size: (u16, u16),
     cwd: &Path,
     is_pane: IsPane,
-) -> Option<Link> {
+) -> Option<Span> {
     let pos = response.hover_pos()?;
     if !ui.input(|i| i.modifiers.command) {
         return None;
@@ -59,10 +58,12 @@ pub(super) fn hover_link(
         ui.painter().hline(underline.x_range(), underline.bottom() - 1.0, Stroke::new(1.0, color));
     }
     ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-    if !response.clicked() {
-        return None;
-    }
-    match span.link {
+    Some(span)
+}
+
+/// Opens a clicked URL; other links are returned for the caller to open.
+pub(super) fn follow_link(link: Link) -> Option<Link> {
+    match link {
         Link::Url(url) => {
             if let Err(err) = Command::new("open").arg(&url).spawn() {
                 log::error!("Failed to open {url}: {err}");

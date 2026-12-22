@@ -4,6 +4,7 @@ use crate::app::RepodeckApp;
 use crate::editor::EditorCommand;
 use crate::ui::Action;
 use crate::ui::palette::Palette;
+use crate::ui::workspace::pane_widget_id;
 
 /// Global commands whose keys a file tab uses for its editor (⌘D, ⌘⌥↑, ⌘⇧P, ⌘↑…); ⌘W and
 /// the rest still work there.
@@ -37,6 +38,7 @@ impl RepodeckApp {
         if self.palette.is_some() {
             return;
         }
+        let select_all = self.terminal_has_keyboard(ctx);
         // Pane keys have no panes to act on in a file tab, and editor keys none in the terminals.
         let skip: Vec<&str> = crate::keymap::DEFAULTS
             .iter()
@@ -44,6 +46,7 @@ impl RepodeckApp {
             .filter(|command| {
                 *command == "palette.toggle"
                     || command.starts_with("editor.")
+                    || (*command == "terminal.select_all" && !select_all)
                     || (no_panes && CODE_TAKES.iter().any(|taken| command.starts_with(taken)))
             })
             .collect();
@@ -51,6 +54,14 @@ impl RepodeckApp {
         for command in fired {
             actions.extend(self.command_actions(command).unwrap_or_default());
         }
+    }
+
+    /// Whether typing goes to a terminal pane rather than a text field, whose own ⌘A selects its
+    /// text.
+    fn terminal_has_keyboard(&self, ctx: &egui::Context) -> bool {
+        let focused = ctx.memory(|m| m.focused());
+        !self.settings_open
+            && self.terminal_pane(ctx).is_some_and(|pane| focused.is_none_or(|id| id == pane_widget_id(pane)))
     }
 
     /// A file tab's keys: editor commands for the editor, and the view's own: format, split,

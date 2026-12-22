@@ -361,12 +361,13 @@ impl RepodeckApp {
             Action::ResizeDock { repo, share } => self.resize_dock(repo, share),
             Action::DockTab { repo, tab } => self.dock_tab(repo, tab),
             Action::DockNewTerminal(repo) => self.dock_new_terminal(repo),
-            Action::ClearTerminal | Action::ScrollToPrompt(_) => {
+            Action::ClearTerminal | Action::SelectAllInTerminal | Action::ScrollToPrompt(_) => {
                 let Some(session) = self.terminal_pane(ctx).and_then(|p| self.pool.get_mut(p)) else {
                     return;
                 };
                 match action {
                     Action::ScrollToPrompt(direction) => session.scroll_to_prompt(direction),
+                    Action::SelectAllInTerminal => session.select_all(),
                     _ => crate::terminal::view::clear(session),
                 }
                 ctx.request_repaint();

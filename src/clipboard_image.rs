@@ -26,6 +26,19 @@ pub fn save_png(image: &ColorImage) -> Result<PathBuf> {
     Ok(path)
 }
 
+/// Copies `path` beside the pasted images, for a file that won't stay where it is.
+pub fn keep_copy(path: &std::path::Path) -> Result<PathBuf> {
+    let dir = paste_dir();
+    fs::create_dir_all(&dir)?;
+    prune(&dir);
+    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("png");
+    let copy = dir.join(format!("drop-{}.{extension}", uuid::Uuid::new_v4().simple()));
+    // Read and written rather than `fs::copy`, which would keep the original's date and have the
+    // copy pruned by it.
+    fs::write(&copy, fs::read(path).with_context(|| format!("reading {}", path.display()))?)?;
+    Ok(copy)
+}
+
 pub(crate) fn write_png(image: &ColorImage, path: &std::path::Path) -> Result<()> {
     let [width, height] = image.size;
     let mut encoder = png::Encoder::new(BufWriter::new(File::create(path)?), width as u32, height as u32);

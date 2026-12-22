@@ -84,6 +84,7 @@ mod notification_permission;
 #[cfg(target_os = "macos")]
 mod notification_post;
 mod pane_layout;
+mod pasteboard_files;
 mod plugin_skills;
 mod port_probe;
 mod pr_status;

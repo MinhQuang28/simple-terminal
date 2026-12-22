@@ -1,15 +1,15 @@
-use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 
 use eframe::egui;
 use objc2::rc::Retained;
 use objc2::runtime::NSObject;
 use objc2::{AllocAnyThread, DefinedClass, MainThreadMarker, define_class, msg_send};
-use objc2_app_kit::{NSApplication, NSPasteboard, NSPasteboardTypeFileURL};
-use objc2_foundation::{NSString, NSURL};
+use objc2_app_kit::{NSApplication, NSPasteboard};
+use objc2_foundation::NSString;
 
 use super::FolderRequest;
 use crate::model::PaneKind;
+use crate::pasteboard_files::file_paths;
 
 struct Ivars {
     tx: Sender<FolderRequest>,
@@ -44,19 +44,6 @@ impl ServiceProvider {
         }
         ctx.request_repaint();
     }
-}
-
-fn file_paths(pboard: &NSPasteboard) -> Vec<PathBuf> {
-    let Some(items) = pboard.pasteboardItems() else { return Vec::new() };
-    items
-        .iter()
-        .filter_map(|item| {
-            // SAFETY: AppKit's pasteboard type constants are immutable statics.
-            let url = item.stringForType(unsafe { NSPasteboardTypeFileURL })?;
-            let path = NSURL::URLWithString(&url)?.path()?;
-            Some(PathBuf::from(path.to_string()))
-        })
-        .collect()
 }
 
 pub fn register(tx: Sender<FolderRequest>, ctx: egui::Context) {

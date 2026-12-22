@@ -84,6 +84,8 @@ pub struct Settings {
     /// Send Option+key as Escape-prefixed keys (Meta), as Emacs-style editing expects.
     pub option_as_meta: bool,
     pub copy_on_select: bool,
+    /// Fade a split tab's other panes, so the one being typed in stands out.
+    pub dim_inactive_panes: bool,
     /// Empty means the user's `$SHELL`.
     pub shell: String,
     pub agent_command: String,
@@ -138,6 +140,7 @@ impl Default for Settings {
             scrollback_lines: 10_000,
             option_as_meta: false,
             copy_on_select: false,
+            dim_inactive_panes: true,
             shell: String::new(),
             agent_command: "claude".into(),
             agent_resume_command: "claude --continue || claude".into(),

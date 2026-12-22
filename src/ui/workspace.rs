@@ -17,7 +17,7 @@ use super::widgets::{accent, muted};
 use crate::claude_history::ClaudeHistory;
 use crate::diff::DiffCache;
 use crate::editor::{self, Buffers, EditorCommand, Request};
-use crate::file_drag::{self, FileDrag};
+use crate::file_drag::FileDrag;
 use crate::git_watcher::GitWatcher;
 use crate::model::{AppState, Repo, SplitDir, Tab};
 use crate::pane_layout::{Divider, PaneLayout};
@@ -26,6 +26,9 @@ use crate::terminal::links::Link;
 use crate::terminal::{TerminalStyle, view};
 
 const PANE_GAP: f32 = 4.0;
+/// How far an inactive pane fades into the terminal background: enough to tell apart at a glance,
+/// while its output stays readable.
+const INACTIVE_DIM: f32 = 0.2;
 
 pub fn pane_widget_id(pane: Uuid) -> Id {
     Id::unique(("terminal", pane))
@@ -234,7 +237,7 @@ pub(super) fn panes(ui: &mut Ui, ws: &mut Workspace<'_>, repo: &Repo, tab: &Tab)
                     FileDrag::paint_target(ui, rect);
                 }
                 if let Some(paths) = drag.dropped_in(rect) {
-                    session.paste(&file_drag::shell_paths(paths));
+                    session.paste_files(paths, ui.ctx());
                     actions.push(Action::FocusPane { tab: tab.id, pane: pane.id });
                 }
                 if session.exited {
@@ -250,6 +253,12 @@ pub(super) fn panes(ui: &mut Ui, ws: &mut Workspace<'_>, repo: &Repo, tab: &Tab)
             }
         }
         let active = tab.active_pane == Some(pane.id);
+        let dimmed = multiple && !active && zoomed.is_none() && state.settings.dim_inactive_panes;
+        let dim = ui.ctx().animate_bool_responsive(id.with("dim"), dimmed);
+        if dim > 0.0 {
+            let veil = state.settings.theme.background.color().gamma_multiply(INACTIVE_DIM * dim);
+            ui.painter().rect_filled(rect, 0.0, veil);
+        }
         if multiple && active && zoomed.is_none() {
             let stroke = Stroke::new(1.0, accent(ui).gamma_multiply(0.6));
             ui.painter().rect_stroke(rect, 2.0, stroke, StrokeKind::Outside);

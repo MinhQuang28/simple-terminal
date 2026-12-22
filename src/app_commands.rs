@@ -80,6 +80,7 @@ impl RepodeckApp {
             "agent.last_turn" => self.active_pane_id().map(Action::OpenTurnChanges).into_iter().collect(),
             "search.terminals" => vec![Action::SearchTerminals],
             "terminal.clear" => vec![Action::ClearTerminal],
+            "terminal.select_all" => vec![Action::SelectAllInTerminal],
             "terminal.prompt_up" => vec![Action::ScrollToPrompt(-1)],
             "terminal.prompt_down" => vec![Action::ScrollToPrompt(1)],
             "font.bigger" | "font.smaller" => {

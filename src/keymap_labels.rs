@@ -68,6 +68,7 @@ pub fn label(command: &'static str) -> &'static str {
         "agent.brief" => "Task brief for the agent",
         "agent.broadcast" => "Send a prompt to several panes",
         "terminal.clear" => "Clear terminal",
+        "terminal.select_all" => "Select all in terminal",
         "terminal.prompt_up" => "Scroll to previous prompt",
         "terminal.prompt_down" => "Scroll to next prompt",
         "tab.select_1" => "Select tab 1",

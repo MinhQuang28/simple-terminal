@@ -218,6 +218,8 @@ pub enum Action {
     OpenFind,
     /// Clears the active terminal pane's screen and history (⌘K).
     ClearTerminal,
+    /// Selects the active terminal pane's whole output (⌘A).
+    SelectAllInTerminal,
     /// Opens the queued prompts of this agent pane, or the active pane's.
     OpenQueue(Option<Uuid>),
     /// Opens the dialog that sends one prompt to several panes.

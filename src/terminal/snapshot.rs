@@ -12,6 +12,7 @@ use eframe::egui::Color32;
 
 use super::colors;
 use super::screen_content::{banner_rows, content_rows, shown};
+use super::selection::has_selection;
 use super::session::EventProxy;
 use crate::theme::Theme;
 
@@ -227,7 +228,7 @@ impl Frame {
         self.display_offset = offset as usize;
         self.history_size = term.grid().history_size();
         self.screen_lines = term.screen_lines();
-        self.has_selection = term.selection.is_some();
+        self.has_selection = has_selection(term);
         self.blank = blank;
         self.band_rows = band;
         self.lifted_rows = lifted as usize;
