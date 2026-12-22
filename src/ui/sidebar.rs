@@ -1,6 +1,4 @@
-use eframe::egui::{
-    Align, Frame, Label, Layout, Panel, Rect, RichText, ScrollArea, Sense, Stroke, Ui, vec2,
-};
+use eframe::egui::{Align, Frame, Label, Layout, Panel, Rect, RichText, ScrollArea, Ui};
 use uuid::Uuid;
 
 use super::Action;
@@ -9,7 +7,7 @@ use super::agents_popup;
 use super::chevron;
 use super::chrome::window_drag_area;
 use super::context_menu::{Item, divider, submenu};
-use super::design::{TEXT_BODY, TEXT_CAPTION, TEXT_SECONDARY, hairline};
+use super::design::{TEXT_BODY, TEXT_CAPTION, TEXT_SECONDARY, space};
 use super::icons::Icon;
 use super::repo_drag::{self, RepoSpan};
 use super::repo_indicators::busy_mark;
@@ -26,8 +24,10 @@ use crate::session_pool::SessionPool;
 use crate::tab_title;
 
 pub(super) const TRAFFIC_LIGHTS_HEIGHT: f32 = 34.0;
-/// Space on each side of the hairline that separates projects.
-const PROJECT_GAP: f32 = 10.0;
+/// Space between projects, which with their captions is all that separates them.
+const PROJECT_GAP: f32 = space::L + space::XS;
+/// Where the text of rows starts, for the title to line up with.
+const TEXT_LEFT: f32 = 12.0;
 
 pub fn show(
     ui: &mut Ui,
@@ -44,7 +44,7 @@ pub fn show(
     window_drag_area(ui, strip);
     ui.add_space(TRAFFIC_LIGHTS_HEIGHT);
     ui.horizontal(|ui| {
-        ui.add_space(6.0);
+        ui.add_space(TEXT_LEFT);
         section_title(ui, "Projects");
         right_aligned(ui, |ui| {
             // Match the inner shrink of the rows below so the buttons line up.
@@ -54,7 +54,7 @@ pub fn show(
             }
         });
     });
-    ui.add_space(8.0);
+    ui.add_space(space::M);
 
     Panel::bottom("sidebar-footer").show_separator_line(false).frame(Frame::new()).show(ui, |ui| {
         ui.horizontal(|ui| {
@@ -75,7 +75,7 @@ pub fn show(
         let now = now_secs();
         for (index, project) in state.projects.iter().enumerate() {
             if index > 0 {
-                project_divider(ui);
+                ui.add_space(PROJECT_GAP);
             }
             let top = ui.cursor().top();
             project_row(ui, project, pool, actions);
@@ -115,14 +115,6 @@ pub fn show(
     });
     drop_target(ui, drag, &spans, actions);
     repo_drag::drop_target(ui, state, list.inner_rect, &spans, &repo_spans, actions);
-}
-
-/// Hairline between projects so each group reads as its own block.
-fn project_divider(ui: &mut Ui) {
-    ui.add_space(PROJECT_GAP);
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-    ui.painter().hline(rect.x_range().shrink(6.0), rect.center().y, Stroke::new(1.0, hairline(ui)));
-    ui.add_space(PROJECT_GAP);
 }
 
 /// Dropping folders on a project adds them there; elsewhere in the sidebar, to the current one.

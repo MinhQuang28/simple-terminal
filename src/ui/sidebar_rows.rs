@@ -1,20 +1,24 @@
-use eframe::egui::{Align, Label, Layout, RichText, Ui};
+use eframe::egui::{Align, FontId, Label, Layout, RichText, Ui};
 
 use super::Action;
-use super::design::{TEXT_BODY, TEXT_CAPTION, TEXT_MICRO};
+use super::design::{TEXT_BODY, TEXT_CAPTION, TEXT_MICRO, medium, space};
 use super::repo_drag;
-use super::repo_indicators::{RepoRow, indicators, tabs_chevron};
+use super::repo_indicators::{RepoRow, indicators, marks, recency, tabs_chevron};
 use super::sidebar_repo_menus::repo_menu;
 use super::sidebar_worktree_rows::{TEXT_INDENT, worktree_row};
-use super::widgets::{GLYPH_BUTTON_SIZE, avatar, menu_icon, muted, right_aligned, row_hovered, row_sized};
+use super::widgets::{
+    GLYPH_BUTTON_SIZE, avatar, menu_icon, menu_icon_or, muted, right_aligned, row_hovered, row_sized,
+};
 use crate::git_watcher::GitWatcher;
 use crate::model::{AppState, Repo, RepoLayout};
 use crate::pr_status::PrWatcher;
 use crate::session_pool::SessionPool;
 
-const REPO_INDENT: f32 = 6.0;
-const AVATAR: f32 = 24.0;
-const REPO_ROW_HEIGHT: f32 = 40.0;
+pub const REPO_INDENT: f32 = 6.0;
+pub const AVATAR: f32 = 28.0;
+const REPO_ROW_HEIGHT: f32 = 48.0;
+/// Between a repo's name and its branch.
+const LINE_GAP: f32 = 3.0;
 
 /// A repo as a block: a row with its name, branch and activity, and a line per worktree with
 /// that worktree's branch and activity. Tabs only appear in the tab bar and the Agents strip.
@@ -77,20 +81,21 @@ pub fn repo_block(
             worktree_row(ui, &row, shown, index + 1 == worktrees.len(), actions);
         }
     }
-    ui.add_space(2.0);
+    ui.add_space(space::XS);
 }
 
 /// The two-row layout's first row: the repo's avatar and name. The "⋯" shows on the `current`
 /// repo and on the one under the pointer.
 fn name_row(ui: &mut Ui, row: &RepoRow, current: bool, actions: &mut Vec<Action>) {
     let repo = row.repo;
-    let (response, ()) = row_sized(ui, false, REPO_INDENT, 32.0, |ui| {
+    let (response, ()) = row_sized(ui, false, REPO_INDENT, 36.0, |ui| {
         let shown = current || row_hovered(ui);
         right_aligned(ui, |ui| {
             menu_icon(ui, "⋯", shown, |ui| repo_menu(ui, row, actions));
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = space::M;
                 avatar(ui, &repo.name, AVATAR);
-                ui.add(Label::new(RichText::new(&repo.name).size(TEXT_BODY)).truncate().selectable(false));
+                ui.add(Label::new(RichText::new(&repo.name).font(medium(TEXT_BODY))).truncate().selectable(false));
             });
         });
     });
@@ -136,27 +141,33 @@ fn branch_row(ui: &mut Ui, row: &RepoRow, selected: bool, expandable: bool, acti
 
 /// The compact layout: avatar, name over its branch, activity on the right. A click
 /// shows the repo's terminals; `expandable` adds the chevron that folds the worktree rows. The
-/// "⋯" shows on the selected repo and on the one under the pointer.
+/// "⋯" takes the place of the recency on the repo under the pointer, leaving the names more room.
 fn repo_row(ui: &mut Ui, row: &RepoRow, selected: bool, expandable: bool, actions: &mut Vec<Action>) {
     let repo = row.repo;
     let (response, ()) = row_sized(ui, selected, REPO_INDENT, REPO_ROW_HEIGHT, |ui| {
-        let shown = selected || row_hovered(ui);
+        let hovered = row_hovered(ui);
         // Controls go first so the name and branch truncate to the space they leave.
         right_aligned(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            menu_icon(ui, "⋯", shown, |ui| repo_menu(ui, row, actions));
-            indicators(ui, row, actions);
+            let rest = |ui: &Ui, rect| recency(ui, rect, row);
+            menu_icon_or(ui, "⋯", hovered, rest, |ui| repo_menu(ui, row, actions));
+            marks(ui, row, actions);
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = space::M;
                 avatar(ui, &repo.name, AVATAR);
                 ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 1.0;
+                    ui.spacing_mut().item_spacing.y = LINE_GAP;
+                    // Lines only as tall as their text, so the pair sits on the avatar's middle.
+                    ui.spacing_mut().interact_size.y = 0.0;
+                    let line = |size| ui.fonts_mut(|f| f.row_height(&FontId::proportional(size)));
+                    let lines = [TEXT_BODY, TEXT_CAPTION].map(line).iter().sum::<f32>() + LINE_GAP;
+                    ui.add_space(((ui.available_height() - lines) / 2.0).max(0.0));
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
                         // Leave the chevron its room so a long name truncates instead of pushing it out.
                         let chevron_width = if expandable { GLYPH_BUTTON_SIZE } else { 0.0 };
                         ui.scope(|ui| {
                             ui.set_max_width((ui.available_width() - chevron_width).max(0.0));
-                            let name = RichText::new(&repo.name).size(TEXT_BODY);
+                            let name = RichText::new(&repo.name).font(medium(TEXT_BODY));
                             ui.add(Label::new(name).truncate().selectable(false));
                         });
                         if expandable {

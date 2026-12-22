@@ -6,16 +6,16 @@ use eframe::egui::{Align, Label, Layout, RichText, Stroke, Ui, pos2};
 
 use super::Action;
 use super::branch_menu::inline_glyph;
-use super::design::TEXT_SECONDARY;
+use super::design::{TEXT_SECONDARY, space};
 use super::repo_indicators::{RepoRow, indicators};
 use super::sidebar_repo_menus::worktree_menu;
-use super::sidebar_rows::select_and_open;
+use super::sidebar_rows::{AVATAR, REPO_INDENT, select_and_open};
 use super::widgets::{muted, right_aligned, row_sized};
 
 /// The branch row and the tree guides line up with the repo name, past its avatar.
-pub const TEXT_INDENT: f32 = 6.0 + 24.0 + 10.0;
+pub const TEXT_INDENT: f32 = REPO_INDENT + AVATAR + space::M;
 const ROW_INDENT: f32 = TEXT_INDENT + 22.0;
-const ROW_HEIGHT: f32 = 26.0;
+const ROW_HEIGHT: f32 = 30.0;
 
 /// A worktree's branch and activity; clicking shows the worktree. `last` ends the tree guide.
 pub fn worktree_row(ui: &mut Ui, row: &RepoRow, selected: bool, last: bool, actions: &mut Vec<Action>) {

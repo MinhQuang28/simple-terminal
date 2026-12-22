@@ -10,6 +10,8 @@ use ttf_parser::{Face, PlatformId, name_id};
 
 /// Family used for bold terminal cells; falls back to the regular monospace stack.
 pub const BOLD_FAMILY: &str = "terminal-bold";
+/// Family of interface text that leads a row, a weight above the rest; see `design::medium`.
+pub const UI_MEDIUM_FAMILY: &str = "ui-medium";
 
 /// Font used when none is chosen. egui's bundled Hack lacks Vietnamese letters, which would
 /// otherwise render in a proportional fallback font.
@@ -37,6 +39,8 @@ pub struct FontEntry {
     pub family: String,
     pub regular: FontFace,
     pub bold: Option<FontFace>,
+    /// The face a step above regular, for `UI_MEDIUM_FAMILY`.
+    pub medium: Option<FontFace>,
     /// Fixed-pitch, so usable for the terminal; the interface takes any font.
     pub monospace: bool,
 }
@@ -130,10 +134,12 @@ fn scan_system_fonts() -> Vec<FontEntry> {
             let upright = || faces.iter().filter(|f| !f.italic);
             let regular = upright().min_by_key(|f| f.weight.abs_diff(400))?;
             let bold = upright().filter(|f| f.weight >= 600).min_by_key(|f| f.weight.abs_diff(700));
+            let medium = upright().find(|f| f.weight == 500);
             Some(FontEntry {
                 family,
                 regular: regular.face.clone(),
                 bold: bold.map(|f| f.face.clone()),
+                medium: medium.map(|f| f.face.clone()),
                 monospace: regular.monospace,
             })
         })

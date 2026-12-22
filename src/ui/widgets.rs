@@ -108,12 +108,26 @@ pub fn menu_icon<R>(
     shown: bool,
     add_contents: impl FnOnce(&mut Ui) -> R,
 ) -> Response {
+    menu_icon_or(ui, glyph, shown, |_, _| {}, add_contents)
+}
+
+/// [`menu_icon`] whose place holds what `rest` paints there while the glyph is hidden.
+pub fn menu_icon_or<R>(
+    ui: &mut Ui,
+    glyph: &str,
+    shown: bool,
+    rest: impl FnOnce(&Ui, Rect),
+    add_contents: impl FnOnce(&mut Ui) -> R,
+) -> Response {
     let open_id = ui.auto_id_with("menu-icon-open");
     let open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
     let color = if shown || open { muted(ui) } else { Color32::TRANSPARENT };
     let (response, menu) =
         glyph_button_in(ui, glyph, color, |ui, button| MenuButton::from_button(button).ui(ui, add_contents));
     ui.data_mut(|d| d.insert_temp(open_id, menu.is_some()));
+    if !shown && !open {
+        rest(ui, response.rect);
+    }
     response
 }
 
@@ -185,19 +199,21 @@ pub fn row_sized<R>(
     (response, result)
 }
 
-/// Rounded square with the name's initial, tinted by a color derived from the name.
+/// Rounded square with the name's initial, in a color derived from the name: a wash of it behind
+/// the letter, so a column of them stays quieter than the names beside it.
 pub fn avatar(ui: &mut Ui, name: &str, size: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
     let hue = name.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) % 360;
-    let color = eframe::egui::ecolor::Hsva::new(hue as f32 / 360.0, 0.45, 0.42, 1.0);
-    ui.painter().rect_filled(rect, CornerRadius::same((size * 0.28) as u8), Color32::from(color));
+    let (saturation, value) = if ui.visuals().dark_mode { (0.35, 0.85) } else { (0.8, 0.15) };
+    let color = Color32::from(eframe::egui::ecolor::Hsva::new(hue as f32 / 360.0, saturation, value, 1.0));
+    ui.painter().rect_filled(rect, CornerRadius::same((size * 0.28) as u8), color.gamma_multiply(0.16));
     let initial = name.chars().next().unwrap_or('?').to_uppercase().to_string();
     ui.painter().text(
         rect.center(),
         Align2::CENTER_CENTER,
         initial,
-        FontId::proportional(size * 0.55),
-        Color32::WHITE,
+        FontId::proportional(size * 0.5),
+        color,
     );
 }
 

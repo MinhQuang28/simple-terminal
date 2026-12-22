@@ -1,9 +1,11 @@
 use std::sync::Arc;
 
+use eframe::egui::epaint::text::VariationCoords;
 use eframe::egui::{self, FontDefinitions, FontFamily, FontTweak};
 
 use crate::font_catalog::{
-    BOLD_FAMILY, FontEntry, FontFace, SYSTEM_FONT, SYSTEM_FONT_PATH, SYSTEM_UI_FONT_PATH, load,
+    BOLD_FAMILY, FontEntry, FontFace, SYSTEM_FONT, SYSTEM_FONT_PATH, SYSTEM_UI_FONT_PATH, UI_MEDIUM_FAMILY,
+    load,
 };
 use crate::symbol_fallback_fonts;
 
@@ -11,6 +13,8 @@ use crate::symbol_fallback_fonts;
 const DEFAULT_UI_FONT: &str = "Ubuntu-Light";
 /// Interface text size the labels were designed at; other sizes scale the font from it.
 pub const UI_BASE_FONT_SIZE: f32 = 13.0;
+/// Weight of the medium interface text, where regular is 400.
+const MEDIUM: f32 = 500.0;
 
 /// Font scale that shows interface text at `size` points.
 pub fn ui_scale(size: f32) -> f32 {
@@ -57,17 +61,27 @@ fn install_ui(defs: &mut FontDefinitions, entry: Option<&FontEntry>, scale: f32)
     let face = entry.map(|e| e.regular.clone()).unwrap_or_else(system_ui_face);
     match load(&face) {
         Some(data) => {
-            defs.font_data.insert("ui-regular".into(), Arc::new(data.tweak(tweak)));
+            defs.font_data.insert("ui-regular".into(), Arc::new(data.tweak(tweak.clone())));
             defs.families.entry(FontFamily::Proportional).or_default().insert(0, "ui-regular".into());
         }
         None => {
             // No loadable interface font, so egui's own takes the size tweak instead.
             if let Some(data) = defs.font_data.get(DEFAULT_UI_FONT).filter(|_| scale != 1.0) {
-                let scaled = (**data).clone().tweak(tweak);
+                let scaled = (**data).clone().tweak(tweak.clone());
                 defs.font_data.insert(DEFAULT_UI_FONT.into(), Arc::new(scaled));
             }
         }
     }
+    let mut medium = defs.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
+    // The font's medium file, else the weight axis macOS's own font has. A font with neither shows
+    // its regular weight, as its bold file would be too heavy.
+    let file = entry.and_then(|e| e.medium.as_ref()).and_then(load).map(|data| data.tweak(tweak.clone()));
+    let coords = VariationCoords::new([(b"wght", MEDIUM)]);
+    if let Some(data) = file.or_else(|| Some(load(&face)?.tweak(FontTweak { coords, ..tweak }))) {
+        defs.font_data.insert("ui-medium".into(), Arc::new(data));
+        medium.insert(0, "ui-medium".into());
+    }
+    defs.families.insert(FontFamily::Name(UI_MEDIUM_FAMILY.into()), medium);
 }
 
 fn system_ui_face() -> FontFace {
@@ -76,7 +90,7 @@ fn system_ui_face() -> FontFace {
 
 fn system_font() -> FontEntry {
     let regular = FontFace { path: SYSTEM_FONT_PATH.into(), index: 0 };
-    FontEntry { family: SYSTEM_FONT.into(), regular, bold: None, monospace: true }
+    FontEntry { family: SYSTEM_FONT.into(), regular, bold: None, medium: None, monospace: true }
 }
 
 #[cfg(test)]
@@ -95,6 +109,8 @@ mod tests {
             defs.families[&FontFamily::Name(BOLD_FAMILY.into())].contains(&"terminal-regular".to_string())
         );
         assert_eq!(defs.font_data["ui-regular"].tweak.scale, 1.2);
+        assert_eq!(defs.families[&FontFamily::Name(UI_MEDIUM_FAMILY.into())][0], "ui-medium");
+        assert_eq!(defs.font_data["ui-medium"].tweak.scale, 1.2);
         assert_eq!(defs.font_data["terminal-regular"].tweak.scale, 1.0, "the terminal keeps its own size");
     }
 

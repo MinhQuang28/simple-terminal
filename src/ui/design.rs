@@ -2,7 +2,9 @@
 //! scale, one padding per kind of surface, one way to show a shortcut or a section caption.
 //! Floating surfaces themselves (frames, popups, headers) live in [`super::surface`].
 
-use eframe::egui::{Color32, CornerRadius, FontId, Response, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+use eframe::egui::{
+    Color32, CornerRadius, FontFamily, FontId, Response, RichText, Sense, Stroke, StrokeKind, Ui, vec2,
+};
 
 pub use super::surface::{header, menu, popup, segmented, surface_frame};
 
@@ -44,6 +46,11 @@ pub const TEXT_CAPTION: f32 = 11.5;
 pub const TEXT_MICRO: f32 = 10.5;
 /// Digits inside a round badge on an icon.
 pub const TEXT_BADGE: f32 = 9.0;
+
+/// Text that leads a row, such as a repo's name over its branch.
+pub fn medium(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(crate::font_catalog::UI_MEDIUM_FAMILY.into()))
+}
 
 /// Failures and anything about to be lost, in the theme's red.
 pub fn danger(ui: &Ui) -> Color32 {
