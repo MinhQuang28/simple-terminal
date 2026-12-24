@@ -30,6 +30,13 @@ impl Repo {
         !self.git_view && self.active().is_some_and(Tab::is_document)
     }
 
+    /// The panes its active tab draws, a zoomed one alone; none under the Git view.
+    pub fn panes_on_screen(&self) -> Vec<Uuid> {
+        let Some(tab) = self.active().filter(|_| !self.git_view) else { return Vec::new() };
+        let zoomed = tab.zoomed.filter(|z| tab.panes.iter().any(|p| p.id == *z));
+        zoomed.map_or_else(|| tab.panes.iter().map(|p| p.id).collect(), |zoomed| vec![zoomed])
+    }
+
     pub fn active(&self) -> Option<&Tab> {
         self.active_tab.and_then(|id| self.tabs.iter().find(|t| t.id == id))
     }
@@ -118,6 +125,23 @@ mod tests {
         repo.git_view = true;
         repo.activate(b);
         assert!(!repo.git_view && repo.showing_document());
+    }
+
+    #[test]
+    fn only_panes_that_are_drawn_count_as_on_screen() {
+        let (mut repo, [shell, a, _, _]) = repo();
+        let first = repo.tabs[0].panes[0].id;
+        let second = crate::model::Pane { id: Uuid::new_v4(), ..repo.tabs[0].panes[0].clone() };
+        repo.tabs[0].panes.push(second.clone());
+        assert_eq!(repo.panes_on_screen(), [first, second.id]);
+        repo.tabs[0].zoomed = Some(second.id);
+        assert_eq!(repo.panes_on_screen(), [second.id]);
+        repo.git_view = true;
+        assert!(repo.panes_on_screen().is_empty(), "the Git view covers them");
+        repo.activate(a);
+        assert!(repo.panes_on_screen().is_empty(), "a file tab has none");
+        repo.activate(shell);
+        assert_eq!(repo.panes_on_screen(), [second.id]);
     }
 
     #[test]

@@ -115,17 +115,7 @@ impl RepodeckApp {
         let Some(next) = all.iter().cycle().skip(start).take(all.len()).find(|s| waiting(s)).copied() else {
             return false;
         };
-        let Source { repo, tab, pane } = next;
-        self.state.selected_repo = Some(repo);
-        if let Some(t) = self.state.repo_mut(repo).and_then(|r| {
-            r.activate(tab);
-            r.tabs.iter_mut().find(|t| t.id == tab)
-        }) {
-            t.active_pane = Some(pane);
-        }
-        self.settings_open = false;
-        self.focus_active_pane();
-        true
+        self.focus_pane(next.pane)
     }
 
     /// Shows `pane`; false when no tab holds it.
@@ -145,6 +135,7 @@ impl RepodeckApp {
             r.tabs.iter_mut().find(|t| t.id == tab)
         }) {
             t.active_pane = Some(pane);
+            t.zoomed = t.zoomed.map(|_| pane);
         }
         self.settings_open = false;
         self.focus_active_pane();

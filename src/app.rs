@@ -459,21 +459,14 @@ impl RepodeckApp {
         }
     }
 
-    fn visible_panes(&self) -> HashSet<Uuid> {
+    pub(crate) fn visible_panes(&self) -> HashSet<Uuid> {
         if self.settings_open {
             return self.peek.into_iter().collect();
         }
-        let mut visible: HashSet<Uuid> = self
-            .state
-            .selected_repo
-            .and_then(|id| self.state.repo(id))
-            .and_then(|r| r.tabs.iter().find(|t| Some(t.id) == r.active_tab))
-            .map(|t| match t.zoomed.filter(|z| t.panes.iter().any(|p| p.id == *z)) {
-                // A zoomed pane is the only one drawn; the others are drained in the background.
-                Some(zoomed) => HashSet::from([zoomed]),
-                None => t.panes.iter().map(|p| p.id).collect(),
-            })
-            .unwrap_or_default();
+        let shown = self.state.selected_repo.and_then(|id| self.state.repo(id));
+        // Panes that aren't drawn are drained in the background.
+        let drawn = shown.map(|r| r.panes_on_screen()).unwrap_or_default();
+        let mut visible: HashSet<Uuid> = drawn.into_iter().collect();
         // The peek overlay draws its pane, so the overlay's view drains it as a pane's view does;
         // the terminal panel under an editor draws its tab's.
         visible.extend(self.peek);
