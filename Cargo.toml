@@ -48,6 +48,11 @@ osx_info_plist_exts = ["macos/info-plist-services.xml", "macos/info-plist-privac
 # Notices for the bundled icons and program table, which are compiled into the binary.
 resources = ["assets/icons/LICENSES.md", "assets/icons/LICENSE-*.txt"]
 
+[profile.dev]
+# Left on, macOS keeps the object files of every build for their line numbers and never deletes them,
+# which grew target/debug to 50 GB.
+split-debuginfo = "off"
+
 [profile.dev.package."*"]
 opt-level = 2
 
