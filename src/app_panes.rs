@@ -106,8 +106,7 @@ impl RepodeckApp {
 
     /// Opens a tab in `repo` running an agent other than the default one.
     pub(crate) fn open_agent(&mut self, repo: Uuid, agent: &KnownAgent) {
-        let kind = if agent.resume.is_some() { PaneKind::Agent } else { PaneKind::Shell };
-        if let Some(pane) = self.new_tab(repo, kind, None) {
+        if let Some(pane) = self.new_tab(repo, PaneKind::Agent, None) {
             self.set_pane_command(pane, self.state.settings.commands(agent).start);
         }
     }

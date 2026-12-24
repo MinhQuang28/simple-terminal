@@ -18,8 +18,6 @@ pub enum Status {
     DefaultMissing,
     Hidden,
     Missing,
-    /// Runs as a plain program, without hooks to report by.
-    TerminalOnly,
     Ready,
 }
 
@@ -30,7 +28,6 @@ impl Status {
             Self::DefaultMissing => "Default agent · Not found",
             Self::Hidden => "Not in the new-tab menu",
             Self::Missing => "Not found on your PATH",
-            Self::TerminalOnly => "Terminal only",
             Self::Ready => "Ready",
         }
     }
@@ -52,7 +49,6 @@ pub fn of(ui: &Ui, settings: &Settings, what: NewTab) -> Status {
         None => Status::Default,
         Some(agent) if !settings.offers(agent) => Status::Hidden,
         Some(_) if missing => Status::Missing,
-        Some(agent) if agent.resume.is_none() => Status::TerminalOnly,
         Some(_) => Status::Ready,
     }
 }

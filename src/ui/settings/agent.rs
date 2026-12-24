@@ -131,8 +131,7 @@ fn default_picker(ui: &mut Ui, settings: &mut Settings) {
         .selected_text(NewTab::DefaultAgent.label(settings))
         .width(PICKER_WIDTH)
         .show_ui(ui, |ui| {
-            // One without hooks has nothing to report or resume by.
-            for agent in AGENTS.iter().filter(|agent| agent.resume.is_some()) {
+            for agent in AGENTS {
                 if ui.selectable_label(current == Some(agent), agent.name).clicked() {
                     settings.make_default(Some(agent));
                 }

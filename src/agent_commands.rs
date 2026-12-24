@@ -21,7 +21,7 @@ pub struct AgentCommands {
 
 impl AgentCommands {
     pub fn built_in(agent: &KnownAgent) -> Self {
-        Self { start: agent.program.into(), resume: agent.resume.unwrap_or(agent.program).into() }
+        Self { start: agent.program.into(), resume: agent.resume.into() }
     }
 }
 
@@ -113,9 +113,8 @@ impl Settings {
     /// an agent is set to run, or its program alone: other flags have no known way back.
     pub fn resume_command(&self, command: &str) -> Option<String> {
         let command = command.trim();
-        let with_hooks = || AGENTS.iter().filter(|agent| agent.resume.is_some());
-        let set = with_hooks().map(|agent| self.commands(agent)).find(|c| c.start.trim() == command);
-        let bare = || with_hooks().find(|agent| agent.program == command).map(AgentCommands::built_in);
+        let set = AGENTS.iter().map(|agent| self.commands(agent)).find(|c| c.start.trim() == command);
+        let bare = || AGENTS.iter().find(|agent| agent.program == command).map(AgentCommands::built_in);
         Some(set.or_else(bare)?.resume)
     }
 }
@@ -173,7 +172,7 @@ mod tests {
         let mut s = Settings::default();
         assert_eq!(s.resume_command("codex").as_deref(), Some("codex resume --last || codex"));
         assert_eq!(s.resume_command("codex --yolo"), None);
-        assert_eq!(s.resume_command("hermes"), None);
+        assert_eq!(s.resume_command("my-agent"), None);
         s.set_commands(agent("codex"), typed("codex --yolo", "codex --yolo resume --last"));
         assert_eq!(s.resume_command("codex --yolo").as_deref(), Some("codex --yolo resume --last"));
         // Opened before the flags were added.

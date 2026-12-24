@@ -9,18 +9,16 @@ pub struct KnownAgent {
     pub name: &'static str,
     /// Starts a new session. The program alone, which is what a session's agent is told by.
     pub program: &'static str,
-    /// Picks the last session up again. `None` for an agent without hooks, which runs as a plain
-    /// program in a terminal.
-    pub resume: Option<&'static str>,
+    /// Picks the last session up again.
+    pub resume: &'static str,
 }
 
 pub const AGENTS: &[KnownAgent] = &[
-    KnownAgent { name: "Claude Code", program: "claude", resume: Some("claude --continue || claude") },
-    KnownAgent { name: "Codex", program: "codex", resume: Some("codex resume --last || codex") },
-    KnownAgent { name: "Antigravity", program: "agy", resume: Some("agy --continue || agy") },
+    KnownAgent { name: "Claude Code", program: "claude", resume: "claude --continue || claude" },
+    KnownAgent { name: "Codex", program: "codex", resume: "codex resume --last || codex" },
+    KnownAgent { name: "Antigravity", program: "agy", resume: "agy --continue || agy" },
     // With no session to continue OpenCode opens a new one itself.
-    KnownAgent { name: "OpenCode", program: "opencode", resume: Some("opencode --continue") },
-    KnownAgent { name: "Hermes", program: "hermes", resume: None },
+    KnownAgent { name: "OpenCode", program: "opencode", resume: "opencode --continue" },
 ];
 
 /// The known agent `command` starts, by its first word.
@@ -116,10 +114,10 @@ mod tests {
     fn every_agent_is_offered_once_with_its_own_icon() {
         let mut settings = Settings::default();
         let labels = |s: &Settings| NewTab::all(s).iter().map(|n| n.label(s)).collect::<Vec<_>>();
-        let known = ["Claude Code", "Codex", "Antigravity", "OpenCode", "Hermes", "Terminal"];
+        let known = ["Claude Code", "Codex", "Antigravity", "OpenCode", "Terminal"];
         assert_eq!(labels(&settings), known);
         let icons: Vec<_> = NewTab::all(&settings).iter().map(|n| n.icon(&settings).name.clone()).collect();
-        assert_eq!(icons[1..5], ["Codex", "Antigravity", "OpenCode", "Hermes"]);
+        assert_eq!(icons[1..4], ["Codex", "Antigravity", "OpenCode"]);
 
         settings.agent_command = "codex --yolo".into();
         assert_eq!(labels(&settings), known);
@@ -139,7 +137,9 @@ mod tests {
         NewTab::DefaultAgent.choose(&mut settings);
         settings.agent_command = "codex".into();
         assert_eq!(NewTab::chosen(&settings).label(&settings), "Claude Code");
-        // Saved before agents could be chosen: whatever the default agent is.
+        // An agent no longer known, or saved before one could be chosen: whatever the default is.
+        settings.new_tab_agent = Some("hermes".into());
+        assert_eq!(NewTab::chosen(&settings), NewTab::DefaultAgent);
         settings.new_tab_agent = None;
         assert_eq!(NewTab::chosen(&settings), NewTab::DefaultAgent);
     }

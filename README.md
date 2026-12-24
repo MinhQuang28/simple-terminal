@@ -26,7 +26,7 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
 - **Rearrange panes** — ⌃⇧⌘ + arrow swaps the active pane with its neighbour. ⌘T opens a terminal
   in the active pane's folder.
 - **New-tab button** — its icon shows what a click opens; the chevron beside it lists Claude Code,
-  Codex, Antigravity, OpenCode, Hermes, a terminal, your presets and layouts. Settings → General sets
+  Codex, Antigravity, OpenCode, a terminal, your presets and layouts. Settings → General sets
   what the button and ⌘T open; a switch in Settings → Agents leaves an agent out of the list.
 - **Launch presets** (Settings → Presets & layouts) — commands such as `npm run dev` or `codex` in each repo's
   new-tab menu, run in a terminal or as an agent with status. A terminal preset's command runs

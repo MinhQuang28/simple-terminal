@@ -25,11 +25,10 @@ pub fn show(ui: &mut Ui, settings: &mut Settings, what: NewTab, next: &mut NewTa
         _ => known_agent(&settings.agent_command),
     };
     let is_default = what == NewTab::DefaultAgent;
-    let has_hooks = agent.is_none_or(|agent| agent.resume.is_some());
     header(ui, settings, what, |ui, settings| {
         if is_default {
             ui.label(RichText::new("Default agent").size(TEXT_SECONDARY).color(muted(ui)));
-        } else if has_hooks && action(ui, "Make default").clicked() {
+        } else if action(ui, "Make default").clicked() {
             settings.make_default(agent);
             *next = NewTab::DefaultAgent;
         }
@@ -50,10 +49,8 @@ pub fn show(ui: &mut Ui, settings: &mut Settings, what: NewTab, next: &mut NewTa
             card.block(|ui| {
                 command(ui, "New session", "Runs in a new tab.", &mut commands.start, &hints.start);
             });
-            if has_hooks {
-                let about = "Picks the conversation up after Repodeck restarts.";
-                card.block(|ui| command(ui, "Restored session", about, &mut commands.resume, &hints.resume));
-            }
+            let about = "Picks the conversation up after Repodeck restarts.";
+            card.block(|ui| command(ui, "Restored session", about, &mut commands.resume, &hints.resume));
         });
     });
     let is_claude =
@@ -72,7 +69,6 @@ pub fn show(ui: &mut Ui, settings: &mut Settings, what: NewTab, next: &mut NewTa
 /// The agent's icon, name and what it is here, with `control` at the right.
 fn header(ui: &mut Ui, settings: &mut Settings, what: NewTab, control: impl FnOnce(&mut Ui, &mut Settings)) {
     let about = match what {
-        NewTab::Agent(agent) if agent.resume.is_none() => "Runs as a plain program in a terminal tab.",
         NewTab::DefaultAgent if known_agent(&settings.agent_command).is_none() => "A command of your own.",
         _ => "Tells Repodeck when it works, asks or is done.",
     };
