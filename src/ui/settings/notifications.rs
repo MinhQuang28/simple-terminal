@@ -29,6 +29,16 @@ pub fn show(ui: &mut Ui, settings: &mut Settings, permission: &NotificationPermi
         });
     });
 
+    section_label(ui, "In the sidebar");
+    card(ui, |card| {
+        card.switch(
+            "Quick replies",
+            "When an agent you aren't watching ends its turn with a question, show it at the foot \
+             of the sidebar with short replies to send from there.",
+            &mut settings.quick_replies,
+        );
+    });
+
     section_label(ui, "macOS permission");
     card(ui, |card| {
         let status = permission.status();

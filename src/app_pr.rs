@@ -39,7 +39,7 @@ impl RepodeckApp {
         let Some(repo) = self.state.selected_repo.and_then(|id| self.state.repo(id)) else { return };
         let tab = repo.tabs.iter().find(|t| Some(t.id) == repo.active_tab);
         let pane = tab.filter(|t| !t.is_document()).and_then(|t| t.active_pane);
-        match pane.and_then(|p| self.pool.get(p).map(|s| (p, s))) {
+        match pane.and_then(|p| self.pool.get_mut(p).map(|s| (p, s))) {
             Some((pane, session)) => {
                 session.paste(&text);
                 self.pending_focus = Some(pane);

@@ -107,6 +107,8 @@ pub struct Settings {
     pub agent_prompt_at_bottom: bool,
     /// Post system notifications for panes the user isn't watching.
     pub notifications: bool,
+    /// Bring up what agents out of sight ask in the sidebar, with short replies.
+    pub quick_replies: bool,
     /// Commands offered in each repo's new-tab menu besides a terminal and a Claude session.
     pub presets: Vec<LaunchPreset>,
     /// Saved tab layouts, offered in each repo's + menu (`layout_preset`).
@@ -158,6 +160,7 @@ impl Default for Settings {
             agent_hide_api_keys: true,
             agent_prompt_at_bottom: true,
             notifications: true,
+            quick_replies: true,
             presets: Vec::new(),
             layouts: Vec::new(),
             notification_sound: true,

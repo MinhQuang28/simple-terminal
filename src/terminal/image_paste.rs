@@ -43,6 +43,7 @@ impl TerminalSession {
         });
         match spawned {
             Ok(_) => {
+                self.draft = true;
                 self.queued.push_back(Queued::Image(id, saved));
                 self.previews.push(ImagePreview::new(id, thumb));
             }
@@ -88,6 +89,7 @@ impl TerminalSession {
     /// after the image's path.
     pub fn send_input(&mut self, bytes: Vec<u8>) {
         self.note_escape(&bytes);
+        self.note_draft(&bytes);
         // Enter sends the prompt and ⌃C clears it; either way its images are no longer in it.
         if matches!(bytes.as_slice(), b"\r" | b"\x03") {
             self.previews.iter_mut().for_each(ImagePreview::dismiss);
@@ -116,7 +118,7 @@ impl TerminalSession {
             match (self.queued.pop_front(), saved) {
                 (Some(Queued::Input(bytes)), _) => self.write(bytes),
                 (_, Some((id, Ok(path)))) => {
-                    self.paste(&format!("{} ", path.display()));
+                    self.write_paste(&format!("{} ", path.display()));
                     if let Some(preview) = self.previews.iter_mut().find(|p| p.id == id) {
                         preview.path = Some(path);
                     }

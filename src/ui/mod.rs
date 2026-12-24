@@ -46,6 +46,7 @@ mod pane_chrome;
 pub mod peek;
 pub mod permissions_dialog;
 mod program_icon;
+pub mod question_card;
 pub mod queue_dialog;
 mod repo_drag;
 mod repo_indicators;
@@ -356,6 +357,16 @@ pub enum Action {
         file: PathBuf,
         enabled: bool,
     },
+    /// Sends `text` as the answer to what the pane's agent asked at `asked_at`.
+    ReplyToAgent {
+        pane: Uuid,
+        asked_at: u64,
+        text: String,
+    },
+    /// Says yes to the question in the sidebar.
+    ReplyYes,
+    /// Puts away the question of the pane's agent unanswered.
+    DismissQuestion(Uuid),
     /// Answers an agent's permission prompt from the approvals list.
     AnswerApproval {
         pane: Uuid,

@@ -9,6 +9,7 @@ use super::chrome::window_drag_area;
 use super::context_menu::{Item, divider, submenu};
 use super::design::{TEXT_BODY, TEXT_CAPTION, TEXT_SECONDARY, space};
 use super::icons::Icon;
+use super::question_card::{self, Waiting};
 use super::repo_drag::{self, RepoSpan};
 use super::repo_indicators::busy_mark;
 use super::sidebar_rows::repo_block;
@@ -29,6 +30,7 @@ const PROJECT_GAP: f32 = space::L + space::XS;
 /// Where the text of rows starts, for the title to line up with.
 const TEXT_LEFT: f32 = 12.0;
 
+#[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
     state: &AppState,
@@ -36,6 +38,7 @@ pub fn show(
     prs: &PrWatcher,
     pool: &SessionPool,
     drag: &FileDrag,
+    questions: &[Waiting],
     actions: &mut Vec<Action>,
 ) {
     ui.visuals_mut().override_text_color = Some(state.settings.theme.sidebar_text());
@@ -67,6 +70,7 @@ pub fn show(
             agents_popup::show(ui, state, pool, actions);
         });
     });
+    question_card::show(ui, questions, actions);
 
     let mut spans: Vec<(Uuid, Rect)> = Vec::new();
     let mut repo_spans: Vec<RepoSpan> = Vec::new();

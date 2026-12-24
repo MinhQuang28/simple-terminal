@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::agent_launch::Agent;
+use crate::agent_question::Question;
 use crate::agent_usage::RolloutUsage;
 use crate::claude_status_line::{self, StatusFile, StatusLine};
 use crate::event_log::EventLog;
@@ -110,6 +111,8 @@ pub struct AgentEvents {
     message: Option<String>,
     /// The whole of its last reply, until taken.
     reply: Option<Reply>,
+    /// What its last reply asked, while that waits for an answer.
+    question: Option<Question>,
     /// The first line of the prompt the current turn answers.
     prompt: Option<String>,
     /// The agent reported its session over and hasn't started another since.
@@ -142,6 +145,7 @@ impl AgentEvents {
             overlapped: false,
             message: None,
             reply: None,
+            question: None,
             prompt: None,
             ended: false,
             kind: None,
@@ -290,10 +294,31 @@ impl AgentEvents {
             self.status = status;
             self.message = message_from_event(&event);
             self.reply = reply_from_event(&event);
+            // An agent that says it has been idle for a while still waits for the same answer.
+            if event["notification_type"] != "idle_prompt" {
+                let reply = self.reply.as_ref();
+                self.question = reply.and_then(|r| Question::in_reply(&r.text, r.cwd.clone()));
+            }
         }
         // Any hook but the last one means an agent is alive in the pane again.
         if event["hook_event_name"].is_string() {
             self.ended = ends_session(&event);
+        }
+    }
+
+    /// The question the agent ended its turn with, until something answers it.
+    pub fn question(&self) -> Option<&Question> {
+        self.question.as_ref()
+    }
+
+    pub fn dismiss_question(&mut self) {
+        self.question = None;
+    }
+
+    /// The user has the pane in front of them, with whatever it asks.
+    pub fn note_question_seen(&mut self) {
+        if let Some(question) = &mut self.question {
+            question.note_seen();
         }
     }
 
@@ -315,6 +340,7 @@ impl AgentEvents {
     /// The user answered a prompt or typed into the pane, so it no longer needs attention.
     pub fn note_user_input(&mut self) {
         self.ticket = None;
+        self.question = None;
         self.status = match self.status {
             AgentStatus::NeedsInput | AgentStatus::NeedsApproval => AgentStatus::Working,
             AgentStatus::Done | AgentStatus::Error => AgentStatus::Idle,
@@ -326,6 +352,7 @@ impl AgentEvents {
     /// prompt queued right after waits its turn instead of going out on top of this one.
     pub fn note_prompt_sent(&mut self) {
         self.ticket = None;
+        self.question = None;
         self.status = AgentStatus::Working;
     }
 }
@@ -500,6 +527,40 @@ mod tests {
         assert!(agent.take_reply().is_none());
         agent.apply(r#"{"hook_event_name":"UserPromptSubmit","prompt":"more"}"#);
         assert!(agent.take_reply().is_none());
+    }
+
+    #[test]
+    fn a_question_waits_until_something_answers_it() {
+        let asks = r#"{"hook_event_name":"Stop","cwd":"/r","last_assistant_message":"Done.\n\nCommit it?"}"#;
+        let asking = || {
+            let mut agent = AgentEvents::create(Uuid::new_v4()).unwrap();
+            agent.apply(asks);
+            agent
+        };
+        let mut agent = asking();
+        agent.acknowledge_done();
+        agent.apply(r#"{"hook_event_name":"Notification","notification_type":"idle_prompt"}"#);
+        let waits = agent.question().map(|q| (q.text.as_str(), q.cwd.as_deref()));
+        assert_eq!(waits, Some(("Commit it?", Some(Path::new("/r")))), "seen, not answered");
+        assert_eq!(agent.status(), AgentStatus::NeedsInput);
+
+        for event in [
+            r#"{"hook_event_name":"UserPromptSubmit","prompt":"yes"}"#,
+            r#"{"hook_event_name":"Stop","last_assistant_message":"Committed."}"#,
+            r#"{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"ls"}}"#,
+            r#"{"hook_event_name":"SessionStart","source":"clear"}"#,
+        ] {
+            let mut agent = asking();
+            agent.apply(event);
+            assert!(agent.question().is_none(), "{event}");
+        }
+        for answer in
+            [AgentEvents::note_user_input, AgentEvents::note_prompt_sent, AgentEvents::dismiss_question]
+        {
+            let mut agent = asking();
+            answer(&mut agent);
+            assert!(agent.question().is_none());
+        }
     }
 
     #[test]

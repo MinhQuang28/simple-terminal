@@ -62,6 +62,7 @@ impl RepodeckApp {
             "view.git" => vec![Action::ShowGit],
             "settings.open" => vec![Action::OpenSettings],
             "find.open" => vec![Action::OpenFind],
+            "agent.reply_yes" => vec![Action::ReplyYes],
             "agent.queue_prompt" => vec![Action::OpenQueue(None)],
             "agent.broadcast" => vec![Action::OpenBroadcast],
             "agent.overview" => vec![Action::OpenAgentsOverview],
@@ -138,7 +139,9 @@ impl RepodeckApp {
     }
 }
 
-/// App commands `repodeck do` accepts: every bindable command except the editor's.
+/// App commands `repodeck do` accepts: every bindable command except the editor's, and the one
+/// that answers an agent in the user's name.
 pub fn names() -> impl Iterator<Item = &'static str> {
-    crate::keymap::DEFAULTS.iter().map(|(name, _)| *name).filter(|name| !name.starts_with("editor."))
+    let names = crate::keymap::DEFAULTS.iter().map(|(name, _)| *name);
+    names.filter(|name| !name.starts_with("editor.") && *name != "agent.reply_yes")
 }

@@ -1,8 +1,10 @@
 //! The one action button every surface uses: a pill, filled flat by its tone, with no outline.
 //! Dialog footers, popup headers, banners and empty states all draw their actions with it.
 
+use std::sync::Arc;
+
 use eframe::egui::{
-    Color32, CornerRadius, CursorIcon, FontId, Response, Sense, Stroke, StrokeKind, Ui, vec2,
+    Color32, CornerRadius, CursorIcon, FontId, Galley, Response, Sense, Stroke, StrokeKind, Ui, vec2,
 };
 
 use super::design::{self, TEXT_BODY, space};
@@ -27,11 +29,24 @@ pub enum Tone {
     Destructive,
 }
 
+/// How wide [`button`] draws `label`.
+pub fn button_width(ui: &Ui, label: &str) -> f32 {
+    width_of(&lay_out(ui, label, Color32::PLACEHOLDER))
+}
+
+fn lay_out(ui: &Ui, label: &str, color: Color32) -> Arc<Galley> {
+    ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(TEXT_BODY), color)
+}
+
+fn width_of(label: &Galley) -> f32 {
+    (label.size().x + 2.0 * PADDING_X).max(MIN_WIDTH)
+}
+
 /// A pill button filled by `tone`, brightening on hover and darkening while pressed.
 pub fn button(ui: &mut Ui, label: &str, tone: Tone) -> Response {
     let (fill, text) = colors(ui, tone);
-    let galley = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(TEXT_BODY), text);
-    let width = (galley.size().x + 2.0 * PADDING_X).max(MIN_WIDTH);
+    let galley = lay_out(ui, label, text);
+    let width = width_of(&galley);
     let (rect, response) = ui.allocate_exact_size(vec2(width, BUTTON_HEIGHT), Sense::click());
     if ui.is_rect_visible(rect) {
         let fill = if response.is_pointer_button_down_on() {

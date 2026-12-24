@@ -105,7 +105,7 @@ impl RepodeckApp {
         if Instant::now() < paste.not_before {
             return;
         }
-        if let Some(session) = self.pool.get(paste.pane) {
+        if let Some(session) = self.pool.get_mut(paste.pane) {
             session.paste(&paste.text);
             self.pending_paste = None;
         }

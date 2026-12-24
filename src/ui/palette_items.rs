@@ -103,6 +103,7 @@ pub fn items(state: &AppState, pool: &SessionPool) -> Vec<Item> {
     }
     push("Reopen closed tab", "tab.reopen", Action::ReopenClosedTab);
     push("Next pane needing attention", "attention.next", Action::FocusNextAttention);
+    push("Say yes to the question in the sidebar", "agent.reply_yes", Action::ReplyYes);
     push("Queue a prompt for the agent…", "agent.queue_prompt", Action::OpenQueue(None));
     let servers = state.all_pane_ids().filter_map(|id| pool.get(id)).flat_map(|s| s.dev_urls());
     let mut urls: Vec<String> = servers.map(|(url, _)| url.clone()).collect();

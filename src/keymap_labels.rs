@@ -60,6 +60,7 @@ pub fn label(command: &'static str) -> &'static str {
         "view.git" => "Show Git",
         "settings.open" => "Settings",
         "find.open" => "Find in terminal or file",
+        "agent.reply_yes" => "Say yes to the question in the sidebar",
         "agent.queue_prompt" => "Queue a prompt for the agent",
         "agent.overview" => "Agents overview",
         "inbox.open" => "Notifications",

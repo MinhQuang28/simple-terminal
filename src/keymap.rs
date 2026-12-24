@@ -43,6 +43,7 @@ pub const DEFAULTS: &[(&str, &[&str])] = &[
     ("palette.prompts", &["cmd+shift+p"]),
     ("tab.close", &["cmd+shift+w"]),
     ("attention.next", &["cmd+ctrl+n"]),
+    ("agent.reply_yes", &["cmd+ctrl+y"]),
     ("tab.new", &["cmd+t"]),
     ("palette.files", &["cmd+p"]),
     ("pane.split_right", &["cmd+d"]),

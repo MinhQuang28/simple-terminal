@@ -492,6 +492,18 @@ impl RepodeckApp {
                 self.library.invalidate();
                 return;
             }
+            Action::ReplyToAgent { pane, asked_at, text } => {
+                self.reply_to_question(pane, asked_at, &text);
+                return;
+            }
+            Action::ReplyYes => {
+                self.reply_yes();
+                return;
+            }
+            Action::DismissQuestion(pane) => {
+                self.dismiss_question(pane);
+                return;
+            }
             Action::AnswerApproval { pane, allow } => {
                 if let Some(session) = self.pool.get_mut(pane) {
                     session.answer_approval(allow);

@@ -21,6 +21,7 @@ impl RepodeckApp {
             .and_then(|id| self.state.repo(id))
             .and_then(|r| self.git.status(&r.path));
 
+        let questions = self.waiting_questions();
         let sidebar_frame =
             Frame::new().fill(window_bg).inner_margin(Margin { left: 10, right: 6, top: 0, bottom: 8 });
         let panel = Panel::left("sidebar")
@@ -30,7 +31,8 @@ impl RepodeckApp {
             .size_range(200.0..=600.0)
             .frame(sidebar_frame)
             .show(ui, |ui| {
-                sidebar::show(ui, &self.state, &self.git, &self.prs, &self.pool, &self.drag, actions)
+                let (pool, drag) = (&self.pool, &self.drag);
+                sidebar::show(ui, &self.state, &self.git, &self.prs, pool, drag, &questions, actions)
             });
         let mut handles = vec![(panel.response.rect.right(), panel.response.rect, "sidebar")];
         let agent_status = self.active_status_line();

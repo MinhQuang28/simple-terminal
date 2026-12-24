@@ -236,3 +236,32 @@ fn program_status_query_is_answered_and_reports_are_kept() {
     assert_eq!(session.agent_status(), Some(crate::agent_events::AgentStatus::Working));
     assert_eq!(session.agent_kind(), Some(crate::agent_launch::Agent::Claude));
 }
+
+#[test]
+fn what_is_typed_is_a_draft_until_it_is_sent() {
+    let ctx = egui::Context::default();
+    let theme = Theme::default();
+    let cwd = std::env::temp_dir();
+    let config = SessionConfig {
+        pane: Uuid::new_v4(),
+        cwd: &cwd,
+        launch: Launch::Command("cat"),
+        shell: "/bin/sh",
+        cursor: CursorShape::Block,
+        scrollback_lines: 100,
+        theme: &theme,
+        agent_renderer: AgentRenderer::default(),
+        agent_hide_api_keys: false,
+    };
+    let mut session = TerminalSession::spawn(config, None, Arc::default(), &ctx).unwrap();
+    assert!(!session.has_draft());
+    session.send_input(b"half a".to_vec());
+    session.send_input(b"\x1b".to_vec());
+    assert!(session.has_draft(), "Escape leaves it there");
+    session.send_input(b"\r".to_vec());
+    assert!(!session.has_draft());
+    session.paste("a library prompt");
+    assert!(session.has_draft());
+    crate::prompt_queue::send(&mut session, "sent from elsewhere");
+    assert!(!session.has_draft());
+}

@@ -131,6 +131,8 @@ pub struct TerminalSession {
     /// When the user started looking at this pane while its agent reported "Done".
     done_seen_at: Option<Instant>,
     pub(super) shell: Option<ShellEvents>,
+    /// The prompt may hold something not sent yet; see `agent_reply`.
+    pub(super) draft: bool,
     /// Input waiting on a pasted image that is still being saved.
     pub(super) queued: VecDeque<Queued>,
     /// Thumbnails of images pasted into the prompt being written.
@@ -297,6 +299,7 @@ impl TerminalSession {
             prompt_title: None,
             done_seen_at: None,
             shell: shell_events,
+            draft: false,
             queued: VecDeque::new(),
             previews: Vec::new(),
             reply_images: ReplyImages::default(),
@@ -344,6 +347,9 @@ impl TerminalSession {
     /// The pane is on screen in a focused window; a "Done" status clears once it has been seen
     /// for a moment.
     pub fn note_viewed(&mut self) {
+        if let Some(agent) = &mut self.agent {
+            agent.note_question_seen();
+        }
         if self.agent_status() != Some(AgentStatus::Done) {
             self.done_seen_at = None;
             return;
@@ -488,7 +494,13 @@ impl TerminalSession {
     }
 
     /// Sends `text` as a paste, bracketed when the program asked for that.
-    pub fn paste(&self, text: &str) {
+    pub fn paste(&mut self, text: &str) {
+        self.draft = true;
+        self.write_paste(text);
+    }
+
+    /// [`Self::paste`] for text already accounted for as part of the draft.
+    pub(super) fn write_paste(&self, text: &str) {
         let mode = *self.term.lock().mode();
         self.write(paste_bytes(text, mode));
     }

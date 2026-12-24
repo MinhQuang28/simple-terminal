@@ -87,6 +87,13 @@ impl GitWatcher {
         self.shared.lock().ok()?.statuses.get(path).cloned()
     }
 
+    /// The status of the checkout `folder` is in, if that one is watched. A checkout inside a watched
+    /// repo (a submodule, a worktree) has a branch of its own, so it never gets that repo's.
+    pub fn status_around(&self, folder: &Path) -> Option<Arc<GitStatus>> {
+        let watched = |dir: &&Path| self.status(dir).is_some();
+        self.status(folder.ancestors().find(|dir| watched(dir) || dir.join(".git").exists())?)
+    }
+
     /// Worktrees of watched repos that were made outside the app, each reported once.
     pub fn take_discovered(&self) -> Vec<Found> {
         self.shared.lock().map(|mut s| std::mem::take(&mut s.discovered)).unwrap_or_default()
@@ -365,6 +372,28 @@ mod tests {
         git(&["symbolic-ref", "HEAD", "refs/heads/feature"]);
         watcher.checker().check(&root);
         assert_eq!(branch().as_deref(), Some("feature"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_folder_has_the_status_of_its_own_checkout() {
+        let root = std::env::temp_dir().join(format!("repodeck-around-{}", uuid::Uuid::new_v4()));
+        let (outer, inner) = (root.join("outer"), root.join("outer/inner"));
+        for (repo, branch) in [(&outer, "main"), (&inner, "develop")] {
+            std::fs::create_dir_all(repo.join("src")).unwrap();
+            let mut git = std::process::Command::new("git");
+            assert!(git.arg("-C").arg(repo).args(["init", "-q", "-b", branch]).status().unwrap().success());
+        }
+        let watcher = GitWatcher::spawn(egui::Context::default());
+        let branch = |folder: &Path| watcher.status_around(folder).map(|s| s.branch.clone());
+        watcher.set_paths(vec![outer.clone()]);
+        watcher.checker().check(&outer);
+        assert_eq!(branch(&outer.join("src")).as_deref(), Some("main"));
+        assert_eq!(branch(&inner.join("src")), None, "not the branch of the repo around it");
+        watcher.set_paths(vec![outer.clone(), inner.clone()]);
+        watcher.checker().check(&inner);
+        assert_eq!(branch(&inner.join("src")).as_deref(), Some("develop"));
+        assert_eq!(branch(&root), None);
         std::fs::remove_dir_all(root).unwrap();
     }
 

@@ -114,6 +114,13 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
   said; allow or deny
   permission prompts without switching panes, also from the system notification when it shows the
   whole request (anything longer opens the pane); a click on a notification goes to its pane; ⌃⌘N jumps to the next pane needing attention.
+- **Quick replies** — when an agent you aren't watching ends its turn with a question, the foot of
+  the sidebar shows it, the longest waiting first (+2 moves on to the next one): answer *Yes*
+  (⌃⌘Y; *Có* to a question in Vietnamese), yes with the work committed and pushed to the branch
+  the agent is on, or open the session. A button sends exactly what it says. A choice, a question
+  too long to show whole and a prompt with an unsent draft can only be opened, and pushing is never
+  offered on `main`, `master` or `production`. A question you saw and left unanswered comes back
+  after a minute. Settings → Notifications turns it off.
 - **Subscription usage** — a gauge in the top bar opens a card with your Pro/Max **session and
   weekly limits** (per-model weekly limits too), how much is left, when each resets, whether it lasts until
   then at the pace so far (the mark on each bar is an even pace), and the active
@@ -283,7 +290,7 @@ UI pass took. Run the same workload against each build, with the window visible.
 | ⌘J       | Terminal panel under editor  | ⌘↑ ⌘↓    | Previous / next prompt     |
 | ⌥⌘↩      | Queue a prompt for the agent | ⇧⌘B      | Send a prompt to agents    |
 | ⌥⌘F      | Search all terminals         | ⇧⌘A      | Agents overview            |
-| ⇧⌘I      | Notifications                |          |                            |
+| ⇧⌘I      | Notifications                | ⌃⌘Y      | Say yes in the sidebar     |
 
 In the Code view (rebindable under Editor in Settings → Keyboard shortcuts):
 
@@ -299,8 +306,8 @@ Go to definition has no language server: it finds lines that declare the name (`
 `class`, `function`, `def`, `func`, `const x =`…) across the repo, the open file first.
 
 **Settings** (⌘,) covers appearance (theme, ANSI palette), typography (terminal font and size,
-a separate interface font and size, line height), notifications (on/off, sound, and whether
-macOS allows them), terminal
+a separate interface font and size, line height), notifications (on/off, sound, whether
+macOS allows them, and quick replies), terminal
 behaviour (shell, cursor, scrollback, Option as Meta, copy on select), the editor (word wrap, an
 external editor for ⌘-clicked paths) and the agents: which one is the default, and for each the
 commands that start and restore its sessions. Claude also has its account (whether API key variables are hidden from it so it uses your
@@ -344,6 +351,7 @@ script/package-release.sh --publish
 | `src/ui/`                      | Sidebar, tab bar, inbox, palette, settings and other UI          |
 | `src/editor/`                  | File editor and Markdown preview                                 |
 | `src/agent_events.rs`          | Hook event parsing and agent status                              |
+| `src/agent_question.rs`        | The question a reply ends with, and short answers to it          |
 | `src/agent_launch.rs`          | Per-agent hook injection (Claude, Codex, OpenCode)               |
 | `src/new_tab.rs`               | What a new tab can open, and the agents known by name            |
 | `src/codex_launch.rs`          | `repodeck run-codex`: starts Codex with pre-trusted hooks        |
