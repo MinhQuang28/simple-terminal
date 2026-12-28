@@ -23,6 +23,8 @@ mod overlays;
 mod status_header;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_branch_button;
 mod toolbar;
 
 use eframe::egui::{

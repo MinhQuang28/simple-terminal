@@ -33,17 +33,32 @@ pub(super) fn show(
     merge: &mut Option<MergeDialog>,
     actions: &mut Vec<Action>,
 ) {
-    let response = button(ui, branch, false);
+    // egui remembers one open popup at a time, and a branch's right-click menu is one: the list
+    // keeps its own state, so the menu opens over it instead of replacing it. It holds the pass
+    // that last drew the list, so one left behind with the Git view doesn't come back with it.
+    let open_id = ui.scope_id().with(("branches-open", repo.id));
+    let pass = ui.ctx().cumulative_pass_nr();
+    let was_open = ui.data(|d| d.get_temp::<u64>(open_id)).is_some_and(|drawn| drawn + 1 >= pass);
+    let response = button(ui, branch, was_open, false);
     let popup_id = Popup::default_response_id(&response);
     let (cache, filter_id) = (popup_id.with("branches"), popup_id.with("filter"));
+    let open = was_open != response.clicked();
+    if !open {
+        ui.data_mut(|d| d.remove::<u64>(open_id));
+        return;
+    }
     // Read afresh each time it opens.
-    if !Popup::is_id_open(ui.ctx(), popup_id) {
+    if !was_open {
         ui.data_mut(|d| {
             d.remove::<Cached>(cache);
             d.remove::<String>(filter_id);
         });
     }
-    Popup::from_toggle_button_response(&response)
+    // A click while a branch's menu is open belongs to that menu.
+    let menu_open = was_open && Popup::is_any_open(ui.ctx());
+    let mut done = false;
+    let shown = Popup::from_response(&response)
+        .open(true)
         .align(RectAlign::BOTTOM_START)
         .gap(6.0)
         .layout(Layout::top_down_justified(Align::Min))
@@ -89,7 +104,7 @@ pub(super) fn show(
                     || entered)
             {
                 actions.push(Action::SwitchBranch { repo: repo.id, branch: name.to_string(), create: true });
-                ui.close();
+                done = true;
             }
             let query = name.to_lowercase();
             let matches = |b: &&String| query.is_empty() || b.to_lowercase().contains(&query);
@@ -103,24 +118,20 @@ pub(super) fn show(
                     let icon = if is_current { Icon::Check } else { Icon::Branch };
                     let detail = is_current.then_some("current");
                     let response = row(ui, icon, name, detail, is_current);
-                    if response.clicked() && !is_current {
+                    let mut switch = response.clicked() && !is_current && !menu_open;
+                    response.context_menu(|ui| {
+                        switch |=
+                            !is_current && Item::new(Icon::Branch, &format!("Switch to {name}")).clicked(ui);
+                        done |= branch_menu(ui, repo, name, &current, !is_current, merge);
+                    });
+                    if switch {
                         actions.push(Action::SwitchBranch {
                             repo: repo.id,
                             branch: name.clone(),
                             create: false,
                         });
-                        ui.close();
+                        done = true;
                     }
-                    response.context_menu(|ui| {
-                        if !is_current && Item::new(Icon::Branch, &format!("Switch to {name}")).clicked(ui) {
-                            actions.push(Action::SwitchBranch {
-                                repo: repo.id,
-                                branch: name.clone(),
-                                create: false,
-                            });
-                        }
-                        branch_menu(ui, repo, name, &current, !is_current, merge);
-                    });
                 }
                 let remote: Vec<&String> = list.remote_only().filter(matches).collect();
                 if !remote.is_empty() {
@@ -128,16 +139,15 @@ pub(super) fn show(
                 }
                 for name in remote {
                     let response = row(ui, Icon::Cloud, name, None, false);
-                    if response.clicked() {
-                        actions.push(Action::Git { repo: repo.id, op: GitOp::Track(name.clone()) });
-                        ui.close();
-                    }
+                    let mut track = response.clicked() && !menu_open;
                     response.context_menu(|ui| {
-                        if Item::new(Icon::Branch, "Check Out as Local Branch").clicked(ui) {
-                            actions.push(Action::Git { repo: repo.id, op: GitOp::Track(name.clone()) });
-                        }
-                        branch_menu(ui, repo, name, &current, true, merge);
+                        track |= Item::new(Icon::Branch, "Check Out as Local Branch").clicked(ui);
+                        done |= branch_menu(ui, repo, name, &current, true, merge);
                     });
+                    if track {
+                        actions.push(Action::Git { repo: repo.id, op: GitOp::Track(name.clone()) });
+                        done = true;
+                    }
                 }
             });
             ui.separator();
@@ -146,7 +156,7 @@ pub(super) fn show(
                 let label = RichText::new(format!("Merge into {current}…")).color(colors::accent(ui));
                 if ui.add(Button::new(label).frame(false)).clicked() {
                     *merge = Some(MergeDialog::open(&repo.path, None, Strategy::default(), ui.ctx()));
-                    ui.close();
+                    done = true;
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let hint = RichText::new("Right-click a branch for more").size(TEXT_CAPTION);
@@ -154,9 +164,18 @@ pub(super) fn show(
                 });
             });
         });
+    done |= !menu_open && shown.is_some_and(|s| s.response.should_close());
+    ui.data_mut(|d| {
+        if done {
+            d.remove::<u64>(open_id);
+        } else {
+            d.insert_temp(open_id, pass);
+        }
+    });
 }
 
 /// Merge, rebase and copy for `name`; merging and rebasing only when it isn't the current one.
+/// True when one was picked.
 fn branch_menu(
     ui: &mut Ui,
     repo: &Repo,
@@ -164,11 +183,14 @@ fn branch_menu(
     current: &str,
     other: bool,
     merge: &mut Option<MergeDialog>,
-) {
+) -> bool {
+    let mut picked = false;
     if other {
         let ctx = ui.ctx().clone();
-        let mut open =
-            |strategy| *merge = Some(MergeDialog::open(&repo.path, Some(name.to_string()), strategy, &ctx));
+        let mut open = |strategy| {
+            *merge = Some(MergeDialog::open(&repo.path, Some(name.to_string()), strategy, &ctx));
+            picked = true;
+        };
         if Item::new(Icon::Merge, &format!("Merge {name} into {current}…")).clicked(ui) {
             open(Strategy::Merge);
         }
@@ -179,17 +201,19 @@ fn branch_menu(
     }
     if Item::new(Icon::Copy, "Copy Name").clicked(ui) {
         ui.ctx().copy_text(name.to_string());
+        picked = true;
     }
+    picked
 }
 
 /// The button while git switches to `target`: its name already, dimmed, with a spinner for the
 /// icon, and no menu to open.
 pub(super) fn pending(ui: &mut Ui, target: &str) {
-    button(ui, target, true).on_hover_text(format!("Switching to {target}…"));
+    button(ui, target, false, true).on_hover_text(format!("Switching to {target}…"));
 }
 
 /// The capsule: branch icon and the name, larger and bolder than the other toolbar labels.
-fn button(ui: &mut Ui, branch: &str, pending: bool) -> Response {
+fn button(ui: &mut Ui, branch: &str, open: bool, pending: bool) -> Response {
     let font = FontId::proportional(TEXT_BODY + 1.0);
     let ink = if pending { colors::secondary(ui) } else { ui.visuals().strong_text_color() };
     let text = ui.painter().layout_no_wrap(branch.to_string(), font, ink);
@@ -198,7 +222,6 @@ fn button(ui: &mut Ui, branch: &str, pending: bool) -> Response {
     let sense = if pending { Sense::hover() } else { Sense::click() };
     let (rect, response) = ui.allocate_exact_size(vec2(width, HEIGHT), sense);
     capsule(ui, rect);
-    let open = Popup::is_id_open(ui.ctx(), Popup::default_response_id(&response));
     if !pending && (response.hovered() || open) {
         ui.painter().rect_filled(rect.shrink(2.0), ((HEIGHT - 4.0) / 2.0) as u8, colors::bar_hover(ui));
     }
