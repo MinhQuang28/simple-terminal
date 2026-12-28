@@ -89,7 +89,7 @@ impl RepodeckApp {
     }
 
     /// Hands the keyboard back to the active pane after a click in the sidebar took it away.
-    fn keep_typing(&mut self) {
+    pub(crate) fn keep_typing(&mut self) {
         if self.ctx.memory(|m| m.focused().is_none()) {
             self.focus_active_pane();
         }

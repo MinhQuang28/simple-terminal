@@ -59,6 +59,7 @@ pub const DEFAULTS: &[(&str, &[&str])] = &[
     ("view.dock", &["cmd+j"]),
     ("view.git", &["cmd+shift+g"]),
     ("find.open", &["cmd+f"]),
+    ("agent.attach", &["cmd+u"]),
     ("agent.queue_prompt", &["cmd+alt+enter"]),
     ("agent.broadcast", &["cmd+shift+b"]),
     ("agent.overview", &["cmd+shift+a"]),

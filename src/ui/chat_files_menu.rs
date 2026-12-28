@@ -1,5 +1,6 @@
-//! The status bar's paperclip: how many files were attached to the active pane's conversation, and
-//! the popup listing them. Hovering an image shows it large, a click opens the file.
+//! The status bar's paperclip: attaches files to the active pane's conversation, and once it has
+//! some counts them and lists them in a popup. Hovering an image there shows it large, a click
+//! opens the file.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -11,12 +12,13 @@ use eframe::egui::{
 };
 
 use super::Action;
-use super::context_menu::caption;
+use super::context_menu::{Item, caption, divider};
 use super::design::{self, RADIUS_CHIP, RADIUS_ROW, TEXT_BODY, TEXT_CAPTION, TEXT_SECONDARY, space};
 use super::icons::Icon;
 use super::widgets::{ago, human_size, icon_text_button, muted, row_sized};
 use crate::chat_files::ChatFile;
 use crate::file_icons;
+use crate::keymap_hint::with_hint;
 use crate::model::now_secs;
 use crate::terminal::LoadedImage;
 
@@ -32,16 +34,29 @@ const LARGE_SIDE: f32 = 360.0;
 /// Images read for the open popup, by path and the side they were read at.
 type Images = Arc<Mutex<HashMap<(PathBuf, u32), LoadedImage>>>;
 
-/// Draws the button for `files`, newest first, unless there are none.
+/// Draws the button for a conversation with `files`, newest first. Without any there is nothing to
+/// list, so it goes straight to picking some.
 pub fn show(ui: &mut Ui, files: &[ChatFile], actions: &mut Vec<Action>) {
     if files.is_empty() {
+        let button = icon_text_button(ui, Icon::Attach, "Attach", TEXT_SECONDARY);
+        if button.on_hover_text(with_hint("Attach files to this chat", "agent.attach")).clicked() {
+            actions.push(Action::PickAttachments);
+        }
         return;
     }
     let button = icon_text_button(ui, Icon::Attach, &files.len().to_string(), TEXT_SECONDARY)
-        .on_hover_text("Files attached to this chat");
+        .on_hover_text("Attach files, or see those in this chat");
     let images_id = Id::unique("chat-files-images");
     let open = design::menu(ui, &button, WIDTH, RectAlign::TOP_START, |ui| {
-        caption(ui, "Files attached to this chat");
+        // As wide as the files' rows below it.
+        ui.with_layout(Layout::top_down_justified(Align::Min), |ui| {
+            if Item::new(Icon::Attach, "Attach files…").command("agent.attach").clicked(ui) {
+                actions.push(Action::PickAttachments);
+                ui.close();
+            }
+        });
+        divider(ui);
+        caption(ui, "In this chat");
         let images: Images = ui.data_mut(|d| d.get_temp_mut_or_default::<Images>(images_id).clone());
         let height = ROW_HEIGHT * MAX_ROWS;
         ScrollArea::vertical().max_height(height).min_scrolled_height(height).show(ui, |ui| {

@@ -57,7 +57,10 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
   other editor command can be set in Settings → Editor). Gitignored files are hidden; the ⊘
   button in the top bar lists them too, muted.
 - **Paste images** straight into a pane; they are saved to a temp file whose path is typed for you, with a thumbnail above the prompt until you send it (click to open). Files copied in Finder or dropped on a pane paste their full path, images among them with a thumbnail too.
-- **Files in a chat** — a paperclip in the status bar counts the files attached to the active pane's
+- **Attach files** (⌘U) — the paperclip in the status bar of an agent's pane, or a right-click there,
+  opens a file dialog; *Attach to chat* on a file in the Files panel does it without one. The paths
+  go into the prompt where you are writing, as if dropped there, and agents keep running meanwhile.
+- **Files in a chat** — once there are some, the paperclip counts the files attached to the active pane's
   Claude conversation (pasted images, dropped files, `@` mentions) and lists them, newest first: hover
   an image to see it large, click a file to open it.
 - **Images in a reply** — when an agent finishes and names image files (a screenshot of the UI it
@@ -291,6 +294,7 @@ UI pass took. Run the same workload against each build, with the window visible.
 | ⌥⌘↩      | Queue a prompt for the agent | ⇧⌘B      | Send a prompt to agents    |
 | ⌥⌘F      | Search all terminals         | ⇧⌘A      | Agents overview            |
 | ⇧⌘I      | Notifications                | ⌃⌘Y      | Say yes in the sidebar     |
+| ⌘U       | Attach files to the chat     |          |                            |
 
 In the Code view (rebindable under Editor in Settings → Keyboard shortcuts):
 

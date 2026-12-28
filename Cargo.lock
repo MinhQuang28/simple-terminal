@@ -3434,6 +3434,7 @@ dependencies = [
  "objc2-user-notifications 0.3.2",
  "png 0.18.1",
  "polling",
+ "pollster 1.0.1",
  "regex",
  "rfd",
  "serde",

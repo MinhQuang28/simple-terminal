@@ -33,6 +33,9 @@ pub fn pane_menu(
     if Item::new(Icon::Paste, "Paste").keys("⌘V").clicked(ui) {
         ui.ctx().send_viewport_cmd(eframe::egui::ViewportCommand::RequestPaste);
     }
+    if session.is_agent() && Item::new(Icon::Attach, "Attach files…").command("agent.attach").clicked(ui) {
+        actions.push(Action::PickAttachments);
+    }
     if Item::new(Icon::SelectAll, "Select all").command("terminal.select_all").clicked(ui) {
         session.select_all();
     }

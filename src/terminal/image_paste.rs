@@ -9,6 +9,7 @@ use uuid::Uuid;
 use super::image_file;
 use super::image_preview::{ImagePreview, MAX_SHOWN, MAX_SIZE, thumbnail};
 use super::input::paste_bytes;
+use super::screen_content;
 use super::session::TerminalSession;
 use crate::clipboard_image;
 use crate::file_drag::shell_paths;
@@ -55,6 +56,10 @@ impl TerminalSession {
     /// image among them.
     pub fn paste_files(&mut self, paths: &[PathBuf], ctx: &egui::Context) {
         let paths: Vec<PathBuf> = paths.iter().map(|p| image_file::keep(p)).collect();
+        // Right behind a word, an agent would read the first path as part of it.
+        if self.is_agent() && screen_content::cursor_behind_word(&self.term.lock()) {
+            self.send_input(b" ".to_vec());
+        }
         let mode = *self.term.lock().mode();
         self.send_input(paste_bytes(&shell_paths(&paths), mode));
         let images: Vec<PathBuf> = paths.into_iter().filter(|p| image_file::is_image(p)).collect();

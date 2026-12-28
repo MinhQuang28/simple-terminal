@@ -70,6 +70,9 @@ fn entry_menu(ui: &mut Ui, repo: &Repo, entry: &Entry, actions: &mut Vec<Action>
     if Item::new(Icon::FolderOpen, "Reveal in Finder").clicked(ui) {
         actions.push(Action::RevealPath(entry.path.clone()));
     }
+    if Item::new(Icon::Attach, "Attach to chat").clicked(ui) {
+        actions.push(Action::Attach(entry.path.clone()));
+    }
     divider(ui);
     if Item::new(Icon::Trash, "Move to Trash…").danger().clicked(ui) {
         actions.push(Action::TrashPath { repo: repo.id, path: entry.path.clone() });

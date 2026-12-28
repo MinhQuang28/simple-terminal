@@ -363,6 +363,10 @@ pub enum Action {
         asked_at: u64,
         text: String,
     },
+    /// Asks which files to attach to the chat in use.
+    PickAttachments,
+    /// Attaches the file or folder to the chat in use.
+    Attach(PathBuf),
     /// Says yes to the question in the sidebar.
     ReplyYes,
     /// Puts away the question of the pane's agent unanswered.

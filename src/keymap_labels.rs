@@ -61,6 +61,7 @@ pub fn label(command: &'static str) -> &'static str {
         "settings.open" => "Settings",
         "find.open" => "Find in terminal or file",
         "agent.reply_yes" => "Say yes to the question in the sidebar",
+        "agent.attach" => "Attach files to the chat",
         "agent.queue_prompt" => "Queue a prompt for the agent",
         "agent.overview" => "Agents overview",
         "inbox.open" => "Notifications",

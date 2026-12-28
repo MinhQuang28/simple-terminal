@@ -50,6 +50,14 @@ pub fn last_text_line(term: &Term<EventProxy>) -> Option<String> {
     })
 }
 
+/// Whether the cursor stands right behind a word or what ends one, as after typing it.
+pub fn cursor_behind_word(term: &Term<EventProxy>) -> bool {
+    let cursor = term.grid().cursor.point;
+    let Some(before) = cursor.column.0.checked_sub(1) else { return false };
+    let c = term.grid()[cursor.line][Column(before)].c;
+    c.is_alphanumeric() || ",.:;!?)]".contains(c)
+}
+
 /// The glyph a cell holding `c` shows. The terminal leaves a tab in the first blank cell it skips
 /// (Antigravity moves its cursor that way); drawn as text it would shift the rest of the row.
 pub fn shown(c: char) -> char {

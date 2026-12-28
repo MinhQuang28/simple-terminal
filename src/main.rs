@@ -13,6 +13,7 @@ mod app;
 mod app_actions;
 mod app_add_project;
 mod app_agent_sheets;
+mod app_attach;
 mod app_code;
 mod app_commands;
 mod app_comparison;

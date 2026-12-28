@@ -63,6 +63,7 @@ impl RepodeckApp {
             "settings.open" => vec![Action::OpenSettings],
             "find.open" => vec![Action::OpenFind],
             "agent.reply_yes" => vec![Action::ReplyYes],
+            "agent.attach" => vec![Action::PickAttachments],
             "agent.queue_prompt" => vec![Action::OpenQueue(None)],
             "agent.broadcast" => vec![Action::OpenBroadcast],
             "agent.overview" => vec![Action::OpenAgentsOverview],

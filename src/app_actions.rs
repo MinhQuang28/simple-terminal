@@ -496,6 +496,14 @@ impl RepodeckApp {
                 self.reply_to_question(pane, asked_at, &text);
                 return;
             }
+            Action::PickAttachments => {
+                self.pick_attachments();
+                return;
+            }
+            Action::Attach(path) => {
+                self.attach(path);
+                return;
+            }
             Action::ReplyYes => {
                 self.reply_yes();
                 return;

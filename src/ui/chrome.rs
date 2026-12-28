@@ -219,6 +219,8 @@ fn search_icon(ui: &mut Ui) -> Response {
 /// Claude pane, if any.
 /// What the status bar shows of the Claude Code session in the active pane.
 pub struct AgentInfo<'a> {
+    /// Whether an agent of any kind runs in the active pane.
+    pub running: bool,
     /// The model answering, once Claude Code has reported it.
     pub model: Option<&'a str>,
     /// Its effort level, which only Claude Code reports.
@@ -298,7 +300,7 @@ pub fn status_bar(
                         ui.label(RichText::new(format!("✦ {model}")).size(TEXT_SECONDARY).color(muted(ui)));
                     }
                 }
-                if !agent.files.is_empty() {
+                if agent.running {
                     ui.add_space(4.0);
                     chat_files_menu::show(ui, agent.files, actions);
                 }

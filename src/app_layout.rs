@@ -50,6 +50,7 @@ impl RepodeckApp {
             .and_then(|session| session.transcript());
         let files = transcript.map(|path| self.chat_files.of(path)).unwrap_or_default();
         let agent = chrome::AgentInfo {
+            running: self.active_pane_id().and_then(|id| self.pool.get(id)).is_some_and(|s| s.is_agent()),
             files: &files,
             switchable: other_agent.is_none(),
             model: agent_status.as_ref().and_then(|s| s.model.as_deref()),

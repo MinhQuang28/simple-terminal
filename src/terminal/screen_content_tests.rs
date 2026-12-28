@@ -31,6 +31,17 @@ fn runs_through_the_last_used_row_or_the_visible_cursor() {
 }
 
 #[test]
+fn a_cursor_behind_a_word_is_told_from_one_behind_a_space() {
+    for (typed, behind) in
+        [("", false), ("❯ ", false), ("❯ xem ảnh này", true), ("❯ xem:", true), ("❯ xem ", false), ("❯ @", false)]
+    {
+        let mut term = EventProxy::test_term(20, 3);
+        feed(&mut term, typed.as_bytes());
+        assert_eq!(cursor_behind_word(&term), behind, "{typed:?}");
+    }
+}
+
+#[test]
 fn decorated_spaces_count_as_content() {
     let mut term = EventProxy::test_term(10, 6);
     feed(&mut term, b"one\r\n\x1b[4m   \x1b[0m\r\n\x1b[9m   \x1b[0m\x1b[1;1H");
