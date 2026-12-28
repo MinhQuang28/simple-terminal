@@ -142,6 +142,9 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
 
 ### Git & GitHub
 
+- **Merge dialog** — in the Git view, the branch button's *Merge into…* fetches first and says what a
+  branch brings and which files would conflict. A branch you haven't pulled is merged from the
+  remote, and the current one is brought up to its remote before the merge.
 - **Branch and change count** per repo in the sidebar and status bar, refreshed on file changes.
 - **Switch branches** from the branch chip in the top bar, or start a new one from the current
   commit; it warns when an agent is mid-turn in that repo.

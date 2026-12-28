@@ -19,6 +19,13 @@ impl BranchList {
     pub fn remote_only(&self) -> impl Iterator<Item = &String> {
         self.remote.iter().filter(|r| !self.local.iter().any(|l| *l == local_name(r)))
     }
+
+    /// The remote branch of the same name as the local `branch`; origin's when several have one.
+    pub fn counterpart(&self, branch: &str) -> Option<&String> {
+        let local = self.local.iter().any(|l| l == branch);
+        let named = || self.remote.iter().filter(|r| local && local_name(r) == branch);
+        named().find(|r| r.starts_with("origin/")).or_else(|| named().next())
+    }
 }
 
 /// `origin/feature/x` → `feature/x`.
@@ -102,17 +109,23 @@ pub fn track(repo: &Path, remote: &str) -> Result<(), String> {
     git(repo, &["switch", "--track", remote]).map(drop)
 }
 
-/// Commits on `branch` that the current branch doesn't have.
-pub fn incoming(repo: &Path, branch: &str) -> usize {
-    let range = format!("HEAD..{branch}");
+/// Brings the current branch up to `remote`, which has all of its commits and more.
+pub fn catch_up(repo: &Path, remote: &str) -> Result<(), String> {
+    checked(remote)?;
+    git(repo, &["merge", "--ff-only", remote]).map(drop)
+}
+
+/// Commits on `branch` that `onto` doesn't have.
+pub fn incoming(repo: &Path, onto: &str, branch: &str) -> usize {
+    let range = format!("{onto}..{branch}");
     git(repo, &["rev-list", "--count", &range]).ok().and_then(|n| n.trim().parse().ok()).unwrap_or(0)
 }
 
-/// Files that would conflict if `branch` were merged into HEAD (`git merge-tree`, git 2.38+);
+/// Files that would conflict if `branch` were merged into `onto` (`git merge-tree`, git 2.38+);
 /// `None` when git can't tell.
-pub fn conflicts(repo: &Path, branch: &str) -> Option<Vec<String>> {
+pub fn conflicts(repo: &Path, onto: &str, branch: &str) -> Option<Vec<String>> {
     checked(branch).ok()?;
-    let args = ["merge-tree", "--write-tree", "--name-only", "--no-messages", "HEAD", branch];
+    let args = ["merge-tree", "--write-tree", "--name-only", "--no-messages", onto, branch];
     let out = run(repo, &args, None, &[0, 1]).ok()?;
     // The first line is the merged tree; the rest the conflicted paths.
     Some(out.lines().skip(1).filter(|l| !l.is_empty()).map(str::to_string).collect())

@@ -119,7 +119,7 @@ pub(super) fn show(
                                 create: false,
                             });
                         }
-                        branch_menu(ui, repo, name, &current, !is_current, merge, actions);
+                        branch_menu(ui, repo, name, &current, !is_current, merge);
                     });
                 }
                 let remote: Vec<&String> = list.remote_only().filter(matches).collect();
@@ -136,7 +136,7 @@ pub(super) fn show(
                         if Item::new(Icon::Branch, "Check Out as Local Branch").clicked(ui) {
                             actions.push(Action::Git { repo: repo.id, op: GitOp::Track(name.clone()) });
                         }
-                        branch_menu(ui, repo, name, &current, true, merge, actions);
+                        branch_menu(ui, repo, name, &current, true, merge);
                     });
                 }
             });
@@ -145,7 +145,7 @@ pub(super) fn show(
                 icons::show(ui, Icon::Merge, 14.0, colors::accent(ui));
                 let label = RichText::new(format!("Merge into {current}…")).color(colors::accent(ui));
                 if ui.add(Button::new(label).frame(false)).clicked() {
-                    *merge = Some(MergeDialog::open(&repo.path, None, ui.ctx()));
+                    *merge = Some(MergeDialog::open(&repo.path, None, Strategy::default(), ui.ctx()));
                     ui.close();
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -164,15 +164,16 @@ fn branch_menu(
     current: &str,
     other: bool,
     merge: &mut Option<MergeDialog>,
-    actions: &mut Vec<Action>,
 ) {
     if other {
+        let ctx = ui.ctx().clone();
+        let mut open =
+            |strategy| *merge = Some(MergeDialog::open(&repo.path, Some(name.to_string()), strategy, &ctx));
         if Item::new(Icon::Merge, &format!("Merge {name} into {current}…")).clicked(ui) {
-            *merge = Some(MergeDialog::open(&repo.path, Some(name.to_string()), ui.ctx()));
+            open(Strategy::Merge);
         }
-        if Item::new(Icon::Push, &format!("Rebase {current} onto {name}")).clicked(ui) {
-            let op = GitOp::Merge { branch: name.into(), into: current.into(), strategy: Strategy::Rebase };
-            actions.push(Action::Git { repo: repo.id, op });
+        if Item::new(Icon::Push, &format!("Rebase {current} onto {name}…")).clicked(ui) {
+            open(Strategy::Rebase);
         }
         divider(ui);
     }

@@ -10,6 +10,7 @@ pub mod conflict;
 pub mod explain;
 pub mod graph;
 pub mod history;
+pub mod merge_plan;
 pub mod ops;
 pub mod patch;
 pub mod stage;

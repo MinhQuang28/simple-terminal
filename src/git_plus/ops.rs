@@ -64,11 +64,13 @@ pub enum GitOp {
         hash: String,
         onto: String,
     },
-    /// Brings `branch` into the current branch; conflicts stop it for the Conflicts section.
+    /// Brings `branch` into the current branch, once that is up to `catch_up` when given;
+    /// conflicts stop it for the Conflicts section.
     Merge {
         branch: String,
         into: String,
         strategy: Strategy,
+        catch_up: Option<String>,
     },
     /// Checks out a remote-only branch as a local one tracking it.
     Track(String),
@@ -227,7 +229,12 @@ pub fn run(repo: &Path, op: GitOp) -> Outcome {
             format!("Cherry-picked onto {onto}"),
             "Couldn't cherry-pick",
         ),
-        GitOp::Merge { branch, into, strategy } => merge(repo, &branch, &into, strategy),
+        GitOp::Merge { branch, into, strategy, catch_up } => {
+            match catch_up.map_or(Ok(()), |remote| branches::catch_up(repo, &remote)) {
+                Ok(()) => merge(repo, &branch, &into, strategy),
+                Err(err) => failed(&format!("Couldn't pull {into} before merging"), err),
+            }
+        }
         GitOp::Track(remote) => said(
             branches::track(repo, &remote),
             format!("Switched to {}", branches::local_name(&remote)),

@@ -1,13 +1,16 @@
 //! Git Plus's "Merge into <current branch>" dialog: pick a branch, see what it brings and what
 //! would conflict, then merge, squash or rebase.
 
-use eframe::egui::{Align2, CornerRadius, FontId, Frame, Margin, Rect, RichText, ScrollArea, Sense, Stroke, Ui, vec2};
+use eframe::egui::{
+    Align2, CornerRadius, FontId, Frame, Margin, Rect, RichText, ScrollArea, Sense, Stroke, Ui, vec2,
+};
 
 use super::colors::{self, git_colors};
 use super::icons::{self, Icon};
 use crate::git_plus::branches::Strategy;
 use crate::git_plus::ops::GitOp;
-use crate::git_view_merge::{MergeDialog, Preview};
+use crate::git_plus::merge_plan::{MergePlan, Unpulled};
+use crate::git_view_merge::MergeDialog;
 use crate::model::Repo;
 use crate::ui::Action;
 use crate::ui::design::{self, RADIUS_ROW, ROW_HEIGHT, TEXT_BODY, TEXT_SECONDARY, space};
@@ -24,6 +27,7 @@ pub(super) fn show(
 ) {
     let Some(dialog) = slot.as_mut() else { return };
     let ctx = ui.ctx().clone();
+    dialog.update(&repo.path, &ctx);
     let response = dialog_kit::modal(&ctx, |ui| {
         let current = dialog.current().to_string();
         let about = format!("Bring another branch's work into {current}");
@@ -44,9 +48,9 @@ pub(super) fn show(
         let note = RichText::new(explain(dialog.strategy, &current)).size(TEXT_SECONDARY);
         ui.label(note.color(colors::secondary(ui)));
         ui.add_space(space::XS);
-        let preview = dialog.preview();
-        summary(ui, dialog, preview.as_ref());
-        let ready = !busy && preview.as_ref().is_some_and(|p| p.incoming > 0);
+        let plan = dialog.plan();
+        summary(ui, dialog, plan.as_ref());
+        let ready = !busy && plan.as_ref().is_some_and(|p| p.incoming > 0);
         let label = match &dialog.selected {
             Some(branch) => dialog.strategy.action(branch, &current),
             None => "Merge".into(),
@@ -68,8 +72,13 @@ pub(super) fn show(
         return;
     }
     let Some(dialog) = slot.take() else { return };
-    let Some(branch) = dialog.selected.clone() else { return };
-    let op = GitOp::Merge { branch, into: dialog.current().to_string(), strategy: dialog.strategy };
+    let (Some(branch), Some(plan)) = (&dialog.selected, dialog.plan()) else { return };
+    let op = GitOp::Merge {
+        branch: plan.source(branch).to_string(),
+        into: dialog.current().to_string(),
+        strategy: dialog.strategy,
+        catch_up: plan.catch_up.as_ref().map(|there| there.remote.clone()),
+    };
     actions.push(Action::Git { repo: repo.id, op });
 }
 
@@ -109,30 +118,33 @@ fn branch_list(ui: &mut Ui, dialog: &MergeDialog) -> Option<String> {
 }
 
 /// What the merge will do: nothing to bring, a clean merge, or the files that will conflict, in
-/// a box tinted by how it will go. Before a branch is picked, a muted hint instead.
-fn summary(ui: &mut Ui, dialog: &MergeDialog, preview: Option<&Preview>) {
+/// a box tinted by how it will go, with what of it comes from the remote. Before a branch is
+/// picked, a muted hint instead.
+fn summary(ui: &mut Ui, dialog: &MergeDialog, plan: Option<&MergePlan>) {
     let colors = git_colors(ui);
     let secondary = colors::secondary(ui);
     let Some(branch) = &dialog.selected else {
         ui.label(RichText::new("Pick a branch to see what it brings.").size(TEXT_SECONDARY).color(secondary));
         return;
     };
-    let (icon, text, tint) = match preview {
+    let (icon, text, tint) = match plan {
+        None if dialog.waiting() => {
+            (Icon::Fetch, "Looking for new commits on the remote…".to_string(), secondary)
+        }
         None => (Icon::Fetch, "Checking for conflicts…".to_string(), secondary),
         Some(p) if p.incoming == 0 => {
             (Icon::Check, format!("{} is already up to date with {branch}.", dialog.current()), secondary)
         }
-        Some(Preview { conflicts: Some(files), .. }) if !files.is_empty() => {
+        Some(MergePlan { conflicts: Some(files), .. }) if !files.is_empty() => {
             let n = files.len();
             let them = if n == 1 { "it" } else { "them" };
             let s = if n == 1 { "" } else { "s" };
             (Icon::Error, format!("{n} conflicted file{s}; you'll resolve {them} next."), colors.conflict)
         }
         Some(p) => {
-            let s = if p.incoming == 1 { "" } else { "s" };
             let text = match p.conflicts {
-                Some(_) => format!("No conflicts; {} commit{s} will be merged.", p.incoming),
-                None => format!("{} commit{s} will be merged.", p.incoming),
+                Some(_) => format!("No conflicts; {} will be merged.", commits(p.incoming)),
+                None => format!("{} will be merged.", commits(p.incoming)),
             };
             (Icon::Check, text, colors.added)
         }
@@ -149,12 +161,36 @@ fn summary(ui: &mut Ui, dialog: &MergeDialog, preview: Option<&Preview>) {
                 icons::show(ui, icon, 14.0, tint);
                 ui.label(RichText::new(text).size(TEXT_SECONDARY).color(tint));
             });
-            if let Some(files) = preview.and_then(|p| p.conflicts.as_ref()).filter(|f| !f.is_empty()) {
+            if let Some(files) = plan.and_then(|p| p.conflicts.as_ref()).filter(|f| !f.is_empty()) {
                 let more = if files.len() > 4 { " …" } else { "" };
                 let list = files.iter().take(4).cloned().collect::<Vec<_>>().join(", ") + more;
                 ui.label(RichText::new(list).monospace().size(TEXT_SECONDARY).color(secondary));
             }
+            let unreachable = "The remote didn't answer; this goes by the last fetch.";
+            let unreachable = dialog.unreachable().then(|| unreachable.to_string());
+            let from_remote = plan.map(|p| remote_notes(p, branch, dialog.current())).unwrap_or_default();
+            for note in from_remote.into_iter().chain(unreachable) {
+                ui.label(RichText::new(note).size(TEXT_SECONDARY).color(secondary));
+            }
         });
+}
+
+/// How commits that were never pulled bear on the merge, a sentence each.
+fn remote_notes(plan: &MergePlan, branch: &str, current: &str) -> Vec<String> {
+    let newer = plan.newer.as_ref().map(|Unpulled { remote, commits: n }| {
+        format!("Merges {remote}, {} ahead of your local copy.", commits(*n))
+    });
+    let left_out = plan.left_out.as_ref().map(|Unpulled { remote, commits: n }| {
+        format!("Leaves out {} on {remote}; pull {branch} to include them.", commits(*n))
+    });
+    let catch_up = plan.catch_up.as_ref().map(|Unpulled { remote, commits: n }| {
+        format!("Pulls {} from {remote} into {current} first.", commits(*n))
+    });
+    [newer, left_out, catch_up].into_iter().flatten().collect()
+}
+
+fn commits(n: usize) -> String {
+    if n == 1 { "1 commit".into() } else { format!("{n} commits") }
 }
 
 /// A branch: its icon and name, the picked one in the accent with a check at the right.
