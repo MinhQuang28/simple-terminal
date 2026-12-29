@@ -507,6 +507,7 @@ impl eframe::App for RepodeckApp {
     /// bookkeeping lives here so it runs exactly once per frame.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let started = Instant::now();
+        self.pool.frame_started();
         while let Ok(job) = self.jobs.try_recv() {
             job(self);
         }

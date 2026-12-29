@@ -173,6 +173,11 @@ impl SessionPool {
         self.startup.retain(|id, _| live.contains(id));
     }
 
+    /// Notes that a frame starts now, so output after it schedules the next.
+    pub fn frame_started(&self) {
+        self.repaint.frame_started();
+    }
+
     /// Drains PTY events of sessions not currently on screen so their channels don't grow
     /// unbounded and terminal queries still get answered.
     /// While the window is minimized or covered (`window_shown` false) no pane is on screen.

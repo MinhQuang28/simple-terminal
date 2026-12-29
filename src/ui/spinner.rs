@@ -6,9 +6,13 @@ use std::time::Duration;
 
 use eframe::egui::{Color32, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2, vec2};
 
-/// Spinner frame interval. Each frame repaints the whole window (~1 ms); at 60 Hz a 0.9 s turn
-/// moves 6° a step, which reads as turning rather than ticking on high-refresh displays.
-const SPINNER_FRAME: Duration = Duration::from_micros(1_000_000 / 60);
+use crate::window_activity;
+
+/// Spinner frame interval. Each frame repaints the whole window (2-3 ms of CPU), for as long as an
+/// agent works; at 30 Hz a 0.9 s turn moves 12° a step, which still reads as turning.
+const SPINNER_FRAME: Duration = Duration::from_micros(1_000_000 / 30);
+/// The same while the user is in another app: enough to see that something works.
+const BACKGROUND_SPINNER_FRAME: Duration = Duration::from_micros(1_000_000 / 10);
 /// One full turn of the arc, in seconds, as Herdr spins it.
 const TURN_PERIOD: f64 = 0.9;
 
@@ -102,7 +106,8 @@ fn tick(ui: &Ui, rect: Rect) -> Option<f64> {
     }
     let time = ui.input(|i| i.time);
     // Snapped to a shared tick so spinners and other timed repaints land on the same frames.
-    let frame = SPINNER_FRAME.as_secs_f64();
+    let frame = if window_activity::is_active() { SPINNER_FRAME } else { BACKGROUND_SPINNER_FRAME };
+    let frame = frame.as_secs_f64();
     let wait = frame - time.rem_euclid(frame);
     // A tick that is all but due now would cost an extra frame; wait for the next one.
     let wait = if wait < 0.002 { wait + frame } else { wait };
