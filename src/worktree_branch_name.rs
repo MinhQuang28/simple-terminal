@@ -43,6 +43,7 @@ fn suggest(prompt: &str, env: Option<&HashMap<String, String>>) -> Option<String
     let mut command = Command::new("claude");
     command
         .args(["-p", &question, "--model", "haiku", "--no-session-persistence", "--tools", ""])
+        .arg("--strict-mcp-config")
         .current_dir(std::env::temp_dir())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

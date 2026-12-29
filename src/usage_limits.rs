@@ -18,7 +18,8 @@ use crate::claude_status_line::{Limit, StatusLine, Window, now};
 const REFRESH: Duration = Duration::from_secs(10 * 60);
 /// How long Claude gets to answer before it is taken to hang, e.g. on a dead network.
 const TIMEOUT: Duration = Duration::from_secs(60);
-/// A Claude that answers control requests and exits, leaving no conversation behind.
+/// A Claude that answers control requests and exits, leaving no conversation behind. It starts
+/// none of the user's MCP servers: some open an app, which would then happen at every refresh.
 const ARGS: &[&str] = &[
     "-p",
     "--input-format",
@@ -27,6 +28,7 @@ const ARGS: &[&str] = &[
     "stream-json",
     "--verbose",
     "--no-session-persistence",
+    "--strict-mcp-config",
 ];
 
 /// Keeps the account's limits current on a background thread.
