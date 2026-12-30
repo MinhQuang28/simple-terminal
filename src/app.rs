@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::agent_events::AgentStatus;
 use crate::app_notices::{PaneReport, Report};
+use crate::auto_fetch::AutoFetch;
 use crate::chat_files::ChatFiles;
 use crate::claude_history::ClaudeHistory;
 use crate::diff::DiffCache;
@@ -61,6 +62,7 @@ pub struct RepodeckApp {
     pub(crate) usage: UsageLimits,
     pub(crate) git: GitWatcher,
     pub(crate) prs: PrWatcher,
+    fetches: AutoFetch,
     pub(crate) dialog: Option<Dialog>,
     pub(crate) palette: Option<Palette>,
     pub(crate) pending_focus: Option<Uuid>,
@@ -150,6 +152,7 @@ impl RepodeckApp {
             usage,
             git,
             prs,
+            fetches: AutoFetch::spawn(),
             dialog: None,
             palette: None,
             pending_focus,
@@ -213,6 +216,7 @@ impl RepodeckApp {
         let paths: Vec<_> =
             self.state.projects.iter().flat_map(|p| &p.repos).map(|r| r.path.clone()).collect();
         self.prs.set_paths(paths.clone());
+        self.fetches.set_paths(paths.clone());
         self.git.set_paths(paths);
     }
 
@@ -522,6 +526,7 @@ impl eframe::App for RepodeckApp {
         if crate::window_activity::set_active(window_focused) {
             self.git.wake();
             self.prs.wake();
+            self.fetches.wake();
         }
         self.pool.pump_background(&visible, window_shown, ctx);
         self.track_activity(&visible, window_focused, ctx);

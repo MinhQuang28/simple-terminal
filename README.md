@@ -145,6 +145,9 @@ CLI (`claude`), never calls an LLM API itself, and runs as one Rust process.
 - **Merge dialog** — in the Git view, the branch button's *Merge into…* fetches first and says what a
   branch brings and which files would conflict. A branch you haven't pulled is merged from the
   remote, and the current one is brought up to its remote before the merge.
+- **Fetches by itself** every five minutes while Repodeck is in front, so the ↓ counts and "Pull 8"
+  know of commits pushed meanwhile. It only moves remote-tracking branches, prunes nothing and never
+  asks for a password.
 - **Branch and change count** per repo in the sidebar and status bar, refreshed on file changes.
 - **Switch branches** from the branch chip in the top bar, or start a new one from the current
   commit; it warns when an agent is mid-turn in that repo.

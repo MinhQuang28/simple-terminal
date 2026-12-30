@@ -38,6 +38,7 @@ mod app_split;
 mod app_turns;
 mod app_worktree;
 mod attention;
+mod auto_fetch;
 mod bench;
 mod chat_files;
 mod claude_endpoint;

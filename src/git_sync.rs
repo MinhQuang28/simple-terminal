@@ -17,7 +17,9 @@ pub enum Sync {
     PullRebase,
     /// Pull with a merge commit, for a diverged branch.
     PullMerge,
-    /// Push over the remote's commits, unless someone pushed since the last fetch.
+    /// Push over the remote's commits, unless some of them were never part of the local branch:
+    /// someone else pushed them. Going by the last fetch alone wouldn't tell, as Repodeck fetches
+    /// in the background.
     ForcePush,
 }
 
@@ -82,7 +84,7 @@ impl Sync {
             Self::Fetch => git(repo, &["fetch", "--prune"]),
             Self::PullRebase => git(repo, &["pull", "--rebase", "--no-edit"]),
             Self::PullMerge => git(repo, &["pull", "--no-rebase", "--no-edit"]),
-            Self::ForcePush => git(repo, &["push", "--force-with-lease"]),
+            Self::ForcePush => git(repo, &["push", "--force-with-lease", "--force-if-includes"]),
         }
         .map(drop)
     }

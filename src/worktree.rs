@@ -76,8 +76,14 @@ pub fn main_path(path: &Path) -> Option<PathBuf> {
 
 /// The main repository a linked worktree belongs to.
 pub fn main_repo(path: &Path) -> Option<PathBuf> {
+    common_dir(path)?.parent().map(Path::to_path_buf)
+}
+
+/// The `.git` folder that keeps the branches of the repository `path` is in, shared by its
+/// worktrees; `None` outside one.
+pub fn common_dir(path: &Path) -> Option<PathBuf> {
     let out = git(path, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
-    Path::new(out.trim_end()).parent().map(Path::to_path_buf)
+    Some(PathBuf::from(out.trim_end()))
 }
 
 /// Whether `HEAD` has commits and all of them are already in the default branch. A branch still
