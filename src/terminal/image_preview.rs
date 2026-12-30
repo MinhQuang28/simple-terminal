@@ -209,7 +209,7 @@ fn show_tile(
 }
 
 pub(super) fn open_image(path: &Path) {
-    if let Err(err) = Command::new("open").arg(path).spawn() {
+    if let Err(err) = crate::detached::start(Command::new("open").arg(path)) {
         log::error!("Failed to open {}: {err}", path.display());
     }
 }

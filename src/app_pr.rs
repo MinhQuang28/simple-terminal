@@ -14,7 +14,7 @@ impl RepodeckApp {
     pub(crate) fn create_pull_request(&mut self, repo_id: Uuid) {
         let Some(repo) = self.state.repo(repo_id) else { return };
         let path = repo.path.clone();
-        let spawned = Command::new("gh").current_dir(&path).args(["pr", "create", "--web"]).spawn();
+        let spawned = crate::detached::start(Command::new("gh").current_dir(&path).args(["pr", "create", "--web"]));
         if let Err(err) = spawned {
             self.report_error("Could not run gh pr create", err.to_string());
         }

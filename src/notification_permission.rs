@@ -85,7 +85,7 @@ pub fn open_system_settings() {
         "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id={}",
         crate::BUNDLE_ID
     );
-    if let Err(err) = std::process::Command::new("open").arg(url).spawn() {
+    if let Err(err) = crate::detached::start(std::process::Command::new("open").arg(url)) {
         log::warn!("Could not open System Settings: {err}");
     }
 }

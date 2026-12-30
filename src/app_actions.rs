@@ -114,14 +114,14 @@ impl RepodeckApp {
             }
             Action::RevealRepo(id) => {
                 if let Some(repo) = self.state.repo(id)
-                    && let Err(err) = Command::new("open").arg(&repo.path).spawn()
+                    && let Err(err) = crate::detached::start(Command::new("open").arg(&repo.path))
                 {
                     self.report_error("Could not reveal in Finder", err.to_string());
                 }
                 return;
             }
             Action::RevealPath(path) => {
-                if let Err(err) = Command::new("open").arg("-R").arg(&path).spawn() {
+                if let Err(err) = crate::detached::start(Command::new("open").arg("-R").arg(&path)) {
                     self.report_error("Could not reveal in Finder", err.to_string());
                 }
                 return;
@@ -438,7 +438,7 @@ impl RepodeckApp {
                 return;
             }
             Action::OpenIn { app, path } => {
-                if let Err(err) = Command::new("open").args(["-a", &app]).arg(&path).spawn() {
+                if let Err(err) = crate::detached::start(Command::new("open").args(["-a", &app]).arg(&path)) {
                     self.report_error(&format!("Could not open {app}"), err.to_string());
                 }
                 return;
@@ -456,7 +456,7 @@ impl RepodeckApp {
                 return;
             }
             Action::OpenUrl(url) => {
-                if let Err(err) = Command::new("open").arg(&url).spawn() {
+                if let Err(err) = crate::detached::start(Command::new("open").arg(&url)) {
                     self.report_error("Could not open the link", err.to_string());
                 }
                 return;

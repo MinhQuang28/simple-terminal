@@ -56,6 +56,7 @@ mod comparison;
 mod codex_launch;
 mod contrast;
 mod definitions;
+mod detached;
 mod diff;
 mod editor;
 mod event_log;

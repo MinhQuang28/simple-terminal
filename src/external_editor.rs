@@ -21,7 +21,7 @@ pub fn command(settings: &Settings) -> Option<String> {
 /// Runs `template` with `{path}`, `{line}` and `{col}` filled in.
 pub fn open(template: &str, path: &Path, line: Option<u32>, col: Option<u32>) -> Result<(), String> {
     let command = fill(template, path, line, col);
-    Command::new("/bin/sh").args(["-lc", &command]).spawn().map(|_| ()).map_err(|e| format!("{command}: {e}"))
+    crate::detached::start(Command::new("/bin/sh").args(["-lc", &command])).map_err(|e| format!("{command}: {e}"))
 }
 
 fn fill(template: &str, path: &Path, line: Option<u32>, col: Option<u32>) -> String {

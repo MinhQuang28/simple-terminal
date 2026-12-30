@@ -65,7 +65,7 @@ pub(super) fn hover_link(
 pub(super) fn follow_link(link: Link) -> Option<Link> {
     match link {
         Link::Url(url) => {
-            if let Err(err) = Command::new("open").arg(&url).spawn() {
+            if let Err(err) = crate::detached::start(Command::new("open").arg(&url)) {
                 log::error!("Failed to open {url}: {err}");
             }
             None
