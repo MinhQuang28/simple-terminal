@@ -41,6 +41,17 @@ fn lists_branches_and_previews_a_clean_merge() {
 }
 
 #[test]
+fn a_merge_is_recorded_even_when_the_branch_is_only_ahead() {
+    let repo = Repo::new();
+    repo.sh(&["checkout", "-q", "-b", "feature"]);
+    repo.sh(&["commit", "-q", "--allow-empty", "-m", "feature"]);
+    repo.sh(&["checkout", "-q", "main"]);
+    let outcome = ops::run(&repo.0, merge("feature", Strategy::Merge));
+    assert!(outcome.error.is_none(), "{:?}", outcome.error);
+    assert_eq!(repo.sh(&["rev-list", "--count", "--merges", "HEAD"]).trim(), "1");
+}
+
+#[test]
 fn squash_stages_the_branch_without_committing() {
     let repo = branched();
     let outcome = ops::run(&repo.0, merge("feature", Strategy::Squash));

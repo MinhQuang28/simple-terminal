@@ -96,7 +96,8 @@ fn checked(branch: &str) -> Result<(), String> {
 pub fn merge(repo: &Path, branch: &str, strategy: Strategy) -> Result<(), String> {
     checked(branch)?;
     let args: &[&str] = match strategy {
-        Strategy::Merge => &["merge", "--no-edit", branch],
+        // A commit of its own even where git could just move the branch ahead, as the dialog says.
+        Strategy::Merge => &["merge", "--no-ff", "--no-edit", branch],
         Strategy::Squash => &["merge", "--squash", branch],
         Strategy::Rebase => &["-c", "core.editor=true", "rebase", branch],
     };
