@@ -5,6 +5,7 @@ use super::conflict;
 use super::merge_plan::{MergePlan, Unpulled};
 use super::ops::{self, GitOp};
 use super::tests::Repo;
+use crate::git_view_merge::MergeDialog;
 
 /// `feature` adds b.txt; `main` gains `main.txt` meanwhile.
 fn branched() -> Repo {
@@ -173,9 +174,8 @@ fn the_current_branch_is_brought_up_to_its_remote_first() {
 fn opening_the_dialog_finds_commits_nobody_fetched() {
     let (remote, repo) = behind_its_remote();
     remote.sh(&["commit", "-q", "--allow-empty", "-m", "newer still"]);
-    let ctx = egui::Context::default();
-    let mut dialog =
-        crate::git_view_merge::MergeDialog::open(&repo.0, Some("develop".into()), Strategy::Merge, &ctx);
+    let (ctx, known) = (egui::Context::default(), branches::list(&repo.0).unwrap());
+    let mut dialog = MergeDialog::open(&repo.0, known, Some("develop".into()), Strategy::Merge, &ctx);
     assert!(dialog.waiting() && dialog.plan().is_none(), "nothing is said before the remote answers");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(7);
     while dialog.plan().is_none() && std::time::Instant::now() < deadline {

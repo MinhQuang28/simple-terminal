@@ -32,10 +32,17 @@ pub struct MergeDialog {
 }
 
 impl MergeDialog {
-    /// Opens on `preselect` when given, e.g. from a branch's "Merge into" menu.
-    pub fn open(repo: &Path, preselect: Option<String>, strategy: Strategy, ctx: &egui::Context) -> Self {
+    /// Opens on `preselect` when given, e.g. from a branch's "Merge into" menu. `branches` are
+    /// those known until the fetch is in.
+    pub fn open(
+        repo: &Path,
+        branches: BranchList,
+        preselect: Option<String>,
+        strategy: Strategy,
+        ctx: &egui::Context,
+    ) -> Self {
         let mut dialog = Self {
-            branches: branches::list(repo).unwrap_or_default(),
+            branches,
             filter: String::new(),
             selected: None,
             strategy,

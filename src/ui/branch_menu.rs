@@ -1,8 +1,6 @@
 //! The status bar's branch menu: lists the repo's local branches to switch to, with a field to
 //! start a new one.
 
-use std::sync::Arc;
-
 use eframe::egui::epaint::CubicBezierShape;
 use eframe::egui::{
     Align, Button, Color32, Key, Layout, Popup, PopupCloseBehavior, Rect, RectAlign, Response, RichText,
@@ -10,8 +8,10 @@ use eframe::egui::{
 };
 
 use super::Action;
+use super::background_read;
 use super::design::{MENU_PADDING, TEXT_BODY, TEXT_SECONDARY, empty_state, section_label, surface_frame};
 use super::sidebar::tab_status;
+use super::spinner::loading_spinner;
 use crate::agent_events::AgentStatus;
 use crate::git_branch;
 use crate::model::Repo;
@@ -19,8 +19,6 @@ use crate::session_pool::SessionPool;
 
 const POPUP_WIDTH: f32 = 260.0;
 const MAX_HEIGHT: f32 = 320.0;
-
-type Branches = Arc<Result<Vec<String>, String>>;
 
 /// The switch menu, opened by clicking `button` and placed against it by `align`.
 pub fn switch_menu(
@@ -34,14 +32,12 @@ pub fn switch_menu(
 ) {
     let response = button;
     let popup_id = Popup::default_response_id(response);
-    let cache = popup_id.with("branches");
+    let list_id = popup_id.with(("branches", repo.id));
     let new_name = popup_id.with("new");
     // Read afresh each time the menu opens.
     if !Popup::is_id_open(ui.ctx(), popup_id) {
-        ui.data_mut(|d| {
-            d.remove::<Branches>(cache);
-            d.remove::<String>(new_name);
-        });
+        background_read::closed(ui, list_id);
+        ui.data_mut(|d| d.remove::<String>(new_name));
     }
     Popup::from_toggle_button_response(response)
         .align(align)
@@ -59,13 +55,15 @@ pub fn switch_menu(
                 let warn = ui.visuals().warn_fg_color;
                 ui.label(RichText::new(text).size(TEXT_SECONDARY).color(warn));
             }
-            let branches: Branches = ui.data_mut(|d| {
-                d.get_temp_mut_or_insert_with(cache, || Arc::new(git_branch::local(&repo.path))).clone()
-            });
-            match branches.as_ref() {
-                Err(err) => empty_state(ui, err),
-                Ok(list) if list.is_empty() => empty_state(ui, "No local branches"),
-                Ok(list) => {
+            let path = repo.path.clone();
+            let branches = background_read::latest(ui, list_id, move || git_branch::local(&path));
+            match branches.as_deref() {
+                None => {
+                    ui.vertical_centered(|ui| loading_spinner(ui, TEXT_BODY));
+                }
+                Some(Err(err)) => empty_state(ui, err),
+                Some(Ok(list)) if list.is_empty() => empty_state(ui, "No local branches"),
+                Some(Ok(list)) => {
                     ScrollArea::vertical().max_height(MAX_HEIGHT).show(ui, |ui| {
                         for name in list {
                             let current = name == branch;

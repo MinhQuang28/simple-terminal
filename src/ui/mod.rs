@@ -6,6 +6,7 @@ mod agents_popup;
 pub mod agents_overview;
 mod agents_overview_data;
 mod agents_overview_row;
+mod background_read;
 mod branch_menu;
 pub mod brief_dialog;
 pub mod broadcast_dialog;

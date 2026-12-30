@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 use std::process::Command;
+use std::time::Duration;
 
 use eframe::egui::epaint::Shape;
 use eframe::egui::{Context, Event, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
@@ -60,9 +61,17 @@ impl Bar {
         texts.collect()
     }
 
-    /// What is on screen once it has settled: a popup measures itself in its first frame.
+    /// What is on screen once it has settled: git lists the branches in the background, and a
+    /// popup measures itself in its first frame.
     fn texts(&mut self) -> Vec<(String, Pos2)> {
-        self.frame(vec![]);
+        for _ in 0..500 {
+            let texts = self.frame(vec![]);
+            let has = |label| texts.iter().any(|(text, _)| text == label);
+            if !has(FILTER) || has(LIST) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
         self.frame(vec![])
     }
 
@@ -88,6 +97,7 @@ impl Drop for Bar {
     }
 }
 
+const FILTER: &str = "Filter or create branch";
 const LIST: &str = "LOCAL BRANCHES";
 const MERGE: &str = "Merge develop into main…";
 

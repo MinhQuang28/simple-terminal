@@ -2,8 +2,6 @@
 //! branches to switch to (or a new one to create from the filter), each with a menu to merge or
 //! rebase, and offers "Merge into <branch>…" at its foot.
 
-use std::sync::Arc;
-
 use eframe::egui::{
     Align, Align2, Button, FontId, Key, Layout, Popup, PopupCloseBehavior, Rect, RectAlign, Response,
     RichText, ScrollArea, Sense, TextEdit, Ui, vec2,
@@ -17,14 +15,15 @@ use crate::git_plus::ops::GitOp;
 use crate::git_view_merge::MergeDialog;
 use crate::model::Repo;
 use crate::ui::Action;
+use crate::ui::background_read;
 use crate::ui::context_menu::{Item, divider};
 use crate::ui::design::{MENU_PADDING, TEXT_BODY, TEXT_CAPTION, TEXT_SECONDARY, surface_frame};
-use crate::ui::spinner::loading_spinner_at;
+use crate::ui::spinner::{loading_spinner, loading_spinner_at};
 
 const POPUP_WIDTH: f32 = 340.0;
 const LIST_HEIGHT: f32 = 340.0;
-
-type Cached = Arc<Result<BranchList, String>>;
+/// The spinner while the branches are read for the first time.
+const LOADING: f32 = 14.0;
 
 pub(super) fn show(
     ui: &mut Ui,
@@ -41,18 +40,15 @@ pub(super) fn show(
     let was_open = ui.data(|d| d.get_temp::<u64>(open_id)).is_some_and(|drawn| drawn + 1 >= pass);
     let response = button(ui, branch, was_open, false);
     let popup_id = Popup::default_response_id(&response);
-    let (cache, filter_id) = (popup_id.with("branches"), popup_id.with("filter"));
+    let (list_id, filter_id) = (popup_id.with(("branches", repo.id)), popup_id.with("filter"));
     let open = was_open != response.clicked();
     if !open {
-        ui.data_mut(|d| d.remove::<u64>(open_id));
-        return;
-    }
-    // Read afresh each time it opens.
-    if !was_open {
+        background_read::closed(ui, list_id);
         ui.data_mut(|d| {
-            d.remove::<Cached>(cache);
+            d.remove::<u64>(open_id);
             d.remove::<String>(filter_id);
         });
+        return;
     }
     // A click while a branch's menu is open belongs to that menu.
     let menu_open = was_open && Popup::is_any_open(ui.ctx());
@@ -66,9 +62,8 @@ pub(super) fn show(
         .frame(surface_frame(ui.visuals(), MENU_PADDING))
         .width(POPUP_WIDTH)
         .show(|ui| {
-            let list: Cached = ui.data_mut(|d| {
-                d.get_temp_mut_or_insert_with(cache, || Arc::new(branches::list(&repo.path))).clone()
-            });
+            let path = repo.path.clone();
+            let list = background_read::latest(ui, list_id, move || branches::list(&path));
             let mut filter = ui.data_mut(|d| d.get_temp::<String>(filter_id)).unwrap_or_default();
             let field = ui.add(
                 TextEdit::singleline(&mut filter)
@@ -82,9 +77,13 @@ pub(super) fn show(
             let entered = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             ui.data_mut(|d| d.insert_temp(filter_id, filter.clone()));
             ui.add_space(spacing::XS);
-            let list = match list.as_ref() {
-                Ok(list) => list,
-                Err(err) => {
+            let list = match list.as_deref() {
+                Some(Ok(list)) => list,
+                None => {
+                    ui.vertical_centered(|ui| loading_spinner(ui, LOADING));
+                    return;
+                }
+                Some(Err(err)) => {
                     ui.label(RichText::new(err).size(TEXT_SECONDARY).color(colors::secondary(ui)));
                     return;
                 }
@@ -122,7 +121,7 @@ pub(super) fn show(
                     response.context_menu(|ui| {
                         switch |=
                             !is_current && Item::new(Icon::Branch, &format!("Switch to {name}")).clicked(ui);
-                        done |= branch_menu(ui, repo, name, &current, !is_current, merge);
+                        done |= branch_menu(ui, repo, name, list, !is_current, merge);
                     });
                     if switch {
                         actions.push(Action::SwitchBranch {
@@ -142,7 +141,7 @@ pub(super) fn show(
                     let mut track = response.clicked() && !menu_open;
                     response.context_menu(|ui| {
                         track |= Item::new(Icon::Branch, "Check Out as Local Branch").clicked(ui);
-                        done |= branch_menu(ui, repo, name, &current, true, merge);
+                        done |= branch_menu(ui, repo, name, list, true, merge);
                     });
                     if track {
                         actions.push(Action::Git { repo: repo.id, op: GitOp::Track(name.clone()) });
@@ -155,7 +154,8 @@ pub(super) fn show(
                 icons::show(ui, Icon::Merge, 14.0, colors::accent(ui));
                 let label = RichText::new(format!("Merge into {current}…")).color(colors::accent(ui));
                 if ui.add(Button::new(label).frame(false)).clicked() {
-                    *merge = Some(MergeDialog::open(&repo.path, None, Strategy::default(), ui.ctx()));
+                    let (repo, list) = (&repo.path, list.clone());
+                    *merge = Some(MergeDialog::open(repo, list, None, Strategy::default(), ui.ctx()));
                     done = true;
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -180,15 +180,17 @@ fn branch_menu(
     ui: &mut Ui,
     repo: &Repo,
     name: &str,
-    current: &str,
+    list: &BranchList,
     other: bool,
     merge: &mut Option<MergeDialog>,
 ) -> bool {
     let mut picked = false;
     if other {
+        let current = list.current.as_deref().unwrap_or("HEAD");
         let ctx = ui.ctx().clone();
         let mut open = |strategy| {
-            *merge = Some(MergeDialog::open(&repo.path, Some(name.to_string()), strategy, &ctx));
+            let branch = Some(name.to_string());
+            *merge = Some(MergeDialog::open(&repo.path, list.clone(), branch, strategy, &ctx));
             picked = true;
         };
         if Item::new(Icon::Merge, &format!("Merge {name} into {current}…")).clicked(ui) {
