@@ -112,6 +112,10 @@ impl RepodeckApp {
         // Draws the program icons, which are SVGs.
         crate::keymap_hint::install(crate::keymap::Keymap::load());
         egui_extras::install_image_loaders(&ctx);
+        // egui saves where every list and file was scrolled to and every menu opened, which grew to
+        // half a megabyte. The latest sessions' scrolling is enough, and menus are placed anew.
+        ctx.data_mut(|d| d.set_max_bytes_per_type(16 * 1024));
+        ctx.memory_mut(|m| m.reset_areas());
         let app_ctx = ctx.clone();
         let mut state = store::load();
         state.link_worktrees();
@@ -499,6 +503,11 @@ impl RepodeckApp {
 }
 
 impl eframe::App for RepodeckApp {
+    /// For the window's place and egui's memory, which are saved on quitting too.
+    fn auto_save_interval(&self) -> Duration {
+        Duration::from_secs(5 * 60)
+    }
+
     fn on_exit(&mut self) {
         if self.dirty {
             self.save();
